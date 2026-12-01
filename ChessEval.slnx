@@ -1,0 +1,11 @@
+﻿<Solution>
+  <Project Path="ChessEval.Android/ChessEval.Android.csproj">
+    <Deploy />
+  </Project>
+  <Project Path="ChessEval.Browser/ChessEval.Browser.csproj" />
+  <Project Path="ChessEval.Desktop/ChessEval.Desktop.csproj" />
+  <Project Path="ChessEval.iOS/ChessEval.iOS.csproj">
+    <Deploy />
+  </Project>
+  <Project Path="ChessEval/ChessEval.csproj" />
+</Solution>
