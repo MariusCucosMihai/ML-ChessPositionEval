@@ -10,5 +10,6 @@
   </Project>
   <Project Path="ChessEval.ML/ChessEval.ML.csproj" />
   <Project Path="ChessEval.Training/ChessEval.Training.csproj" />
+  <Project Path="ChessEval.Core.Tests/ChessEval.Core.Tests.csproj" />
   <Project Path="ChessEval/ChessEval.csproj" />
 </Solution>

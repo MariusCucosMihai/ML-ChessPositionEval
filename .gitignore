@@ -452,3 +452,11 @@ $RECYCLE.BIN/
 !.vscode/tasks.json
 !.vscode/launch.json
 !.vscode/extensions.json
+
+# Local chess datasets, trained models, generated reports and temporary output
+data/raw/
+data/processed/
+*.mlmodel
+*.model
+*.tmp
+*.log
