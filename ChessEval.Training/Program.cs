@@ -1,4 +1,5 @@
 using System.Globalization;
+using ChessEval.ML;
 using ChessEval.Training;
 
 var explicitCommand = args.Length > 0 && args[0] is "inspect" or "preprocess" or "train" or "cleanup";
@@ -41,7 +42,8 @@ static int Preprocess(string[] arguments, CancellationToken cancellationToken)
     var result = DatasetPreprocessor.Process(inputPath, new DatasetPreprocessingOptions
     {
         Seed = seed,
-        SampleDivisor = divisor
+        SampleDivisor = divisor,
+        OutputRoot = arguments.Length > 3 ? arguments[3] : Path.Combine("data", "processed")
     }, progress: PrintProgress, cancellationToken);
 
     var manifest = result.Manifest;
@@ -50,6 +52,7 @@ static int Preprocess(string[] arguments, CancellationToken cancellationToken)
     Console.WriteLine($"Rows read: {manifest.RowsRead:N0}; valid CP: {manifest.ValidCentipawnRecords:N0}; mates excluded: {manifest.MateLabelsExcluded:N0}");
     Console.WriteLine($"Malformed CSV: {manifest.MalformedCsvRecords:N0}; invalid labels: {manifest.InvalidLabels:N0}; invalid FEN: {manifest.InvalidFens:N0}");
     Console.WriteLine($"Stored records: train {manifest.TrainingRecords:N0}, validation {manifest.ValidationRecords:N0}, test {manifest.TestRecords:N0}");
+    Console.WriteLine($"Preprocessing: {TimeSpan.FromMilliseconds(manifest.PreprocessingDurationMilliseconds)}; peak working set {manifest.PeakWorkingSetBytes / 1024d / 1024d:N1} MiB");
     return 0;
 }
 
@@ -57,24 +60,47 @@ static int Train(string[] arguments)
 {
     if (arguments.Length == 0)
     {
-        Console.Error.WriteLine("Usage: train <processed-dataset-directory> [model-root] [experiment-root]");
+        Console.Error.WriteLine("Usage: train <processed-dataset-directory> [--name NAME] [--features baseline|material|pawns|full] [--iterations N] [--leaves N] [--min-leaf N] [--learning-rate VALUE] [--feature-fraction VALUE] [--threads N] [--seed N] [--model-root PATH] [--experiment-root PATH]");
         return 2;
     }
 
     var datasetDirectory = arguments[0];
     var manifest = DatasetPreprocessor.LoadManifest(datasetDirectory);
-    var result = ModelTrainer.Train(
-        datasetDirectory,
-        new TrainingConfiguration { Seed = manifest.Seed },
-        arguments.Length > 1 ? arguments[1] : "artifacts/models",
-        arguments.Length > 2 ? arguments[2] : "artifacts/experiments");
+    var configuration = new TrainingConfiguration { Seed = manifest.Seed };
+    var modelRoot = "artifacts/models";
+    var experimentRoot = "artifacts/experiments";
+    for (var index = 1; index < arguments.Length; index++)
+    {
+        if (index + 1 >= arguments.Length) throw new ArgumentException($"Missing value for option '{arguments[index]}'.");
+        var value = arguments[++index];
+        switch (arguments[index - 1])
+        {
+            case "--name": configuration = Copy(configuration, experimentName: value); break;
+            case "--features": configuration = Copy(configuration, featureSchemaVersion: ParseFeatureSchema(value)); break;
+            case "--iterations": configuration = Copy(configuration, iterations: ParseInt(value, "iterations")); break;
+            case "--leaves": configuration = Copy(configuration, leaves: ParseInt(value, "leaves")); break;
+            case "--min-leaf": configuration = Copy(configuration, minimumExampleCountPerLeaf: ParseInt(value, "minimum leaf count")); break;
+            case "--learning-rate": configuration = Copy(configuration, learningRate: ParseDouble(value, "learning rate")); break;
+            case "--feature-fraction": configuration = Copy(configuration, featureFraction: ParseDouble(value, "feature fraction")); break;
+            case "--threads": configuration = Copy(configuration, numberOfThreads: ParseInt(value, "thread count")); break;
+            case "--seed": configuration = Copy(configuration, seed: ParseInt(value, "seed")); break;
+            case "--model-root": modelRoot = value; break;
+            case "--experiment-root": experimentRoot = value; break;
+            default: throw new ArgumentException($"Unknown training option '{arguments[index - 1]}'.");
+        }
+    }
+
+    var result = ModelTrainer.Train(datasetDirectory, configuration, modelRoot, experimentRoot);
     var metrics = result.Report.ValidationMetrics;
 
     Console.WriteLine($"Model: {result.ModelPath}");
     Console.WriteLine($"Experiment: {result.ExperimentReportPath}");
+    Console.WriteLine($"Feature schema: v{result.Report.FeatureSchemaVersion} {result.Report.FeatureSchemaName} ({result.Report.FeatureCount} features)");
     Console.WriteLine($"Training records: {result.Report.TrainingRecords:N0}; validation records: {result.Report.ValidationRecords:N0}");
     Console.WriteLine($"Training time: {TimeSpan.FromMilliseconds(result.Report.TrainingDurationMilliseconds)}");
     Console.WriteLine($"Validation MAE: {metrics.MeanAbsoluteError:N2} CP; RMSE: {metrics.RootMeanSquaredError:N2} CP; R²: {metrics.RSquared:N4}; mean signed error: {metrics.MeanSignedError:N2} CP");
+    var calibrated = result.Report.CalibratedValidationMetrics;
+    Console.WriteLine($"Training-fitted calibration (slope {result.Report.TrainingCalibration.Slope:N4}, intercept {result.Report.TrainingCalibration.Intercept:N2}): MAE {calibrated.MeanAbsoluteError:N2} CP; RMSE {calibrated.RootMeanSquaredError:N2} CP; R² {calibrated.RSquared:N4}; signed {calibrated.MeanSignedError:N2} CP");
     foreach (var range in metrics.ByAbsoluteCpRange)
     {
         var values = range.Value;
@@ -133,6 +159,44 @@ static int ParseInt(string value, string name) =>
     int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
         ? parsed
         : throw new ArgumentException($"Invalid {name}: '{value}'.");
+
+static double ParseDouble(string value, string name) =>
+    double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) && double.IsFinite(parsed)
+        ? parsed
+        : throw new ArgumentException($"Invalid {name}: '{value}'.");
+
+static FeatureSchemaVersion ParseFeatureSchema(string value) =>
+    value.ToLowerInvariant() switch
+    {
+        "baseline" => FeatureSchemaVersion.BaselineV1,
+        "material" => FeatureSchemaVersion.MaterialV2,
+        "pawns" => FeatureSchemaVersion.PawnStructureV3,
+        "full" => FeatureSchemaVersion.FullV4,
+        _ => throw new ArgumentException($"Unknown feature schema '{value}'.")
+    };
+
+static TrainingConfiguration Copy(
+    TrainingConfiguration source,
+    string? experimentName = null,
+    FeatureSchemaVersion? featureSchemaVersion = null,
+    int? iterations = null,
+    int? leaves = null,
+    int? minimumExampleCountPerLeaf = null,
+    double? learningRate = null,
+    double? featureFraction = null,
+    int? numberOfThreads = null,
+    int? seed = null) => new()
+{
+    ExperimentName = experimentName ?? source.ExperimentName,
+    FeatureSchemaVersion = featureSchemaVersion ?? source.FeatureSchemaVersion,
+    NumberOfIterations = iterations ?? source.NumberOfIterations,
+    NumberOfLeaves = leaves ?? source.NumberOfLeaves,
+    MinimumExampleCountPerLeaf = minimumExampleCountPerLeaf ?? source.MinimumExampleCountPerLeaf,
+    LearningRate = learningRate ?? source.LearningRate,
+    FeatureFraction = featureFraction ?? source.FeatureFraction,
+    NumberOfThreads = numberOfThreads ?? source.NumberOfThreads,
+    Seed = seed ?? source.Seed
+};
 
 static string Format(double? value) => value?.ToString("N2", CultureInfo.InvariantCulture) ?? "n/a";
 
