@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ChessEval.Core\ChessEval.Core.csproj" />
+    <ProjectReference Include="..\ChessEval.ML\ChessEval.ML.csproj" />
   </ItemGroup>
 
 </Project>

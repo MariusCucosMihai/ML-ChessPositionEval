@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ChessEval.Core\ChessEval.Core.csproj" />
+    <PackageReference Include="Microsoft.ML" />
+    <PackageReference Include="Microsoft.ML.LightGbm" />
   </ItemGroup>
 
 </Project>
