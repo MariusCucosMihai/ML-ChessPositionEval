@@ -78,4 +78,40 @@ public class PositionAndFeaturesTests
         Assert.All(vector.Skip(773).Take(8), value => Assert.Equal(0f, value));
         Assert.Equal(0.5f, vector[781]);
     }
+
+    [Fact]
+    public void VersionedSchemasExtendThePreviousFeaturesWithoutChangingTheirPrefix()
+    {
+        var position = FenParser.Parse(InitialFen);
+        var baseline = FeatureExtractor.Extract(position, FeatureSchemaVersion.BaselineV1);
+        var material = FeatureExtractor.Extract(position, FeatureSchemaVersion.MaterialV2);
+        var pawns = FeatureExtractor.Extract(position, FeatureSchemaVersion.PawnStructureV3);
+        var full = FeatureExtractor.Extract(position, FeatureSchemaVersion.FullV4);
+
+        Assert.Equal(782, baseline.Length);
+        Assert.Equal(799, material.Length);
+        Assert.Equal(823, pawns.Length);
+        Assert.Equal(857, full.Length);
+        Assert.Equal(baseline, material.Take(baseline.Length));
+        Assert.Equal(material, pawns.Take(material.Length));
+        Assert.Equal(pawns, full.Take(pawns.Length));
+        Assert.Equal(8f, material[782]);
+        Assert.Equal(8f, material[788]);
+        Assert.Equal(1f, full[^2]);
+        Assert.Equal(0f, full[^1]);
+    }
+
+    [Fact]
+    public void V4EncodesGeometricRookMobilityOpenFilesAndPhase()
+    {
+        var features = FeatureExtractor.Extract(
+            FenParser.Parse("k7/8/8/8/3R4/8/8/7K w - - 0 1"),
+            FeatureSchemaVersion.FullV4);
+
+        Assert.Equal(14f, features[826]);
+        Assert.Equal(1f, features[847]);
+        Assert.Equal(0f, features[848]);
+        Assert.Equal(2f / 24f, features[855], 6);
+        Assert.Equal(22f / 24f, features[856], 6);
+    }
 }

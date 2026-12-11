@@ -60,7 +60,10 @@ BenchmarkDotNet.Artifacts/
 # .NET Core
 project.lock.json
 project.fragment.lock.json
-artifacts/
+# Keep experiment reports/configurations and model metadata in Git, not model binaries.
+/artifacts/models/**/*.zip
+/artifacts/models/**/*.mlmodel
+/artifacts/datasets/
 
 # Tye
 .tye/
@@ -453,9 +456,10 @@ $RECYCLE.BIN/
 !.vscode/launch.json
 !.vscode/extensions.json
 
-# Local chess datasets, trained models, generated reports and temporary output
+# Local chess datasets and temporary output
 data/raw/
 data/processed/
+/artifacts/**/*.bin
 *.mlmodel
 *.model
 *.tmp
