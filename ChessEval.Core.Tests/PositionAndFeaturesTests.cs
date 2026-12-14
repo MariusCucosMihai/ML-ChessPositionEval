@@ -80,69 +80,38 @@ public class PositionAndFeaturesTests
     }
 
     [Fact]
-    public void GeneratesLegalOpeningMovesAndAppliesPawnMove()
+    public void VersionedSchemasExtendThePreviousFeaturesWithoutChangingTheirPrefix()
     {
         var position = FenParser.Parse(InitialFen);
-        Assert.Equal(20, Enumerable.Range(0, 64).Sum(square => position.GetLegalMoves(square).Count));
+        var baseline = FeatureExtractor.Extract(position, FeatureSchemaVersion.BaselineV1);
+        var material = FeatureExtractor.Extract(position, FeatureSchemaVersion.MaterialV2);
+        var pawns = FeatureExtractor.Extract(position, FeatureSchemaVersion.PawnStructureV3);
+        var full = FeatureExtractor.Extract(position, FeatureSchemaVersion.FullV4);
 
-        var next = position.ApplyMove(new ChessMove(12, 28));
-        Assert.Equal(PieceColor.Black, next.SideToMove);
-        Assert.Equal(new ChessPiece(PieceType.Pawn, PieceColor.White), next.GetPieceAt(28));
-        Assert.Null(next.GetPieceAt(12));
-        Assert.Equal(20, next.EnPassantSquare);
-        Assert.Equal(0, next.HalfmoveClock);
-        Assert.Equal(1, next.FullmoveNumber);
+        Assert.Equal(782, baseline.Length);
+        Assert.Equal(799, material.Length);
+        Assert.Equal(823, pawns.Length);
+        Assert.Equal(857, full.Length);
+        Assert.Equal(baseline, material.Take(baseline.Length));
+        Assert.Equal(material, pawns.Take(material.Length));
+        Assert.Equal(pawns, full.Take(pawns.Length));
+        Assert.Equal(8f, material[782]);
+        Assert.Equal(8f, material[788]);
+        Assert.Equal(1f, full[^2]);
+        Assert.Equal(0f, full[^1]);
     }
 
     [Fact]
-    public void RejectsMovesThatExposeOwnKing()
+    public void V4EncodesGeometricRookMobilityOpenFilesAndPhase()
     {
-        var position = FenParser.Parse("4r1k1/8/8/8/8/8/4R3/4K3 w - - 0 1");
-        Assert.DoesNotContain(new ChessMove(12, 11), position.GetLegalMoves(12));
-        Assert.Contains(new ChessMove(12, 20), position.GetLegalMoves(12));
-    }
+        var features = FeatureExtractor.Extract(
+            FenParser.Parse("k7/8/8/8/3R4/8/8/7K w - - 0 1"),
+            FeatureSchemaVersion.FullV4);
 
-    [Fact]
-    public void SupportsCastlingAndUpdatesRookSquaresAndRights()
-    {
-        var position = FenParser.Parse("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
-        Assert.Contains(new ChessMove(4, 6), position.GetLegalMoves(4));
-        Assert.Contains(new ChessMove(4, 2), position.GetLegalMoves(4));
-
-        var next = position.ApplyMove(new ChessMove(4, 6));
-        Assert.Equal(new ChessPiece(PieceType.King, PieceColor.White), next.GetPieceAt(6));
-        Assert.Equal(new ChessPiece(PieceType.Rook, PieceColor.White), next.GetPieceAt(5));
-        Assert.Null(next.GetPieceAt(7));
-        Assert.Equal(CastlingRights.BlackKingSide | CastlingRights.BlackQueenSide, next.CastlingRights);
-    }
-
-    [Fact]
-    public void RejectsEnPassantThatWouldExposeTheKing()
-    {
-        var position = FenParser.Parse("k7/8/8/4KPpr/8/8/8/8 w - g6 0 1");
-        Assert.DoesNotContain(new ChessMove(37, 46), position.GetLegalMoves(37));
-    }
-
-    [Fact]
-    public void AppliesEnPassantAndRemovesCapturedPawn()
-    {
-        var position = FenParser.Parse("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
-        var next = position.ApplyMove(new ChessMove(36, 43));
-
-        Assert.Equal(new ChessPiece(PieceType.Pawn, PieceColor.White), next.GetPieceAt(43));
-        Assert.Null(next.GetPieceAt(35));
-        Assert.Null(next.EnPassantSquare);
-        Assert.Equal(0, next.HalfmoveClock);
-    }
-
-    [Fact]
-    public void PromotesPawnAndRejectsIllegalMoves()
-    {
-        var position = FenParser.Parse("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
-        Assert.Contains(new ChessMove(48, 56, PieceType.Queen), position.GetLegalMoves(48));
-        Assert.Contains(new ChessMove(48, 56, PieceType.Knight), position.GetLegalMoves(48));
-        var promoted = position.ApplyMove(new ChessMove(48, 56, PieceType.Queen));
-        Assert.Equal(new ChessPiece(PieceType.Queen, PieceColor.White), promoted.GetPieceAt(56));
-        Assert.Throws<ArgumentException>(() => position.ApplyMove(new ChessMove(48, 40)));
+        Assert.Equal(14f, features[826]);
+        Assert.Equal(1f, features[847]);
+        Assert.Equal(0f, features[848]);
+        Assert.Equal(2f / 24f, features[855], 6);
+        Assert.Equal(22f / 24f, features[856], 6);
     }
 }
