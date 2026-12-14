@@ -1,8 +1,677 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Platform.Storage;
+using Avalonia.Input.Platform;
+using Avalonia.Media;
+using ChessEval.Core;
+using ChessEval.ML;
+using ChessEval.Training;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace ChessEval.ViewModels;
 
 public partial class MainViewModel : ViewModelBase
 {
-    [ObservableProperty] public partial string Greeting { get; set; } = "Welcome to Avalonia!";
+    private const string InitialFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    private const long DatasetSampleLimit = 100_000;
+    private ChessPosition _position = FenParser.Parse(InitialFen);
+    private PositionEvaluator? _evaluator;
+    private CancellationTokenSource? _datasetCancellation;
+    private readonly List<ChessPosition> _positions = [];
+    private readonly List<ChessMove> _playedMoves = [];
+    private bool _boardFlipped;
+    private int _currentPly;
+    private int? _selectedFrom;
+    private IReadOnlyList<ChessMove> _selectedMoves = [];
+
+    public ObservableCollection<BoardSquareViewModel> BoardSquares { get; } = [];
+    public ObservableCollection<EvaluationHistoryEntry> EvaluationHistory { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedPageTitle))]
+    [NotifyPropertyChangedFor(nameof(IsAnalysisSelected))]
+    [NotifyPropertyChangedFor(nameof(IsModelSelected))]
+    [NotifyPropertyChangedFor(nameof(IsTrainingSelected))]
+    [NotifyPropertyChangedFor(nameof(IsDatasetSelected))]
+    [NotifyPropertyChangedFor(nameof(IsSettingsSelected))]
+    private string _selectedPage = "Analysis";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SidebarColumnWidth))]
+    [NotifyPropertyChangedFor(nameof(ShowNavLabels))]
+    [NotifyPropertyChangedFor(nameof(SidebarToggleGlyph))]
+    private bool _isSidebarCollapsed;
+
+    [ObservableProperty] private string _currentFen = InitialFen;
+    [ObservableProperty] private string _positionMessage = "Ready to analyze. Load a compatible model to see an evaluation.";
+    [ObservableProperty] private string _selectedSquareMessage = "Select a square to inspect its contents.";
+    [ObservableProperty] private string _sideToMove = "White to move";
+    [ObservableProperty] private string _materialBalance = "—";
+    [ObservableProperty] private string _evaluationText = "—";
+    [ObservableProperty] private string _evaluationDetail = "No model loaded";
+    [ObservableProperty] private float _evaluationBarValue = 50;
+    [ObservableProperty] private string _modelStatus = "Missing";
+    [ObservableProperty] private string _modelStatusDetail = "No model loaded";
+    [ObservableProperty] private string _modelFileName = "—";
+    [ObservableProperty] private string _modelSchemaVersion = "Not provided by model";
+    [ObservableProperty] private string _modelFeatureCount = "—";
+    [ObservableProperty] private string _modelChecksum = "—";
+    [ObservableProperty] private string _modelDatasetFingerprint = "Not provided by model";
+    [ObservableProperty] private string _datasetPath = "";
+    [ObservableProperty] private string _datasetStatus = "Choose a CSV dataset to inspect.";
+    [ObservableProperty] private string _datasetFingerprint = "Not available for raw CSV";
+    [ObservableProperty] private string _datasetRows = "—";
+    [ObservableProperty] private string _datasetCpRecords = "—";
+    [ObservableProperty] private string _datasetMateRecords = "—";
+    [ObservableProperty] private string _datasetInvalidRecords = "—";
+    [ObservableProperty] private string _datasetPreprocessing = "Not run";
+    [ObservableProperty] private string _datasetProcessedAvailability = "Not available";
+    [ObservableProperty] private double _datasetProgress;
+    [ObservableProperty] private bool _isInspectingDataset;
+    [ObservableProperty] private string _trainingStatus = "Training APIs are not present in the current solution.";
+    [ObservableProperty] private string _trainingDatasetPath = "";
+    [ObservableProperty] private string _trainingIterations = "";
+    [ObservableProperty] private string _trainingLearningRate = "";
+    [ObservableProperty] private string _trainingLeaves = "";
+    [ObservableProperty] private string _trainingMinimumLeaf = "";
+    [ObservableProperty] private string _trainingThreads = "";
+
+    public string SelectedPageTitle => SelectedPage switch
+    {
+        "Model" => "Model management",
+        "Training" => "Training",
+        "Dataset" => "Dataset inspector",
+        "Settings" => "Settings",
+        _ => "Analysis"
+    };
+
+    public bool IsAnalysisSelected => SelectedPage == "Analysis";
+    public bool IsModelSelected => SelectedPage == "Model";
+    public bool IsTrainingSelected => SelectedPage == "Training";
+    public bool IsDatasetSelected => SelectedPage == "Dataset";
+    public bool IsSettingsSelected => SelectedPage == "Settings";
+    public GridLength SidebarColumnWidth => new(IsSidebarCollapsed ? 76 : 224);
+    public bool ShowNavLabels => !IsSidebarCollapsed;
+    public string SidebarToggleGlyph => IsSidebarCollapsed ? "›" : "‹";
+    public bool HasLoadedModel => _evaluator is not null;
+    public bool HasDatasetPath => !string.IsNullOrWhiteSpace(DatasetPath);
+    public bool CanInspectDataset => HasDatasetPath && !IsInspectingDataset;
+    public bool HasEvaluationHistory => EvaluationHistory.Count > 0;
+    public bool ShowNoEvaluationHistory => !HasEvaluationHistory;
+    public string PositionPhase => "Not available in current Core API";
+    public bool CanNavigateBackward => _currentPly > 0;
+    public bool CanNavigateForward => _currentPly < _playedMoves.Count;
+    public string MoveHistoryStatus => _playedMoves.Count == 0
+        ? "Select one of your pieces, then choose a highlighted legal destination."
+        : $"Move {_currentPly} of {_playedMoves.Count}" +
+          (_currentPly > 0 ? $" · {FormatMove(_playedMoves[_currentPly - 1])}" : " · Initial position");
+
+    public MainViewModel()
+    {
+        _positions.Add(_position);
+        UpdatePositionDetails();
+        RebuildBoard();
+    }
+
+    [RelayCommand]
+    private void Navigate(string page)
+    {
+        if (page is "Analysis" or "Model" or "Training" or "Dataset" or "Settings")
+            SelectedPage = page;
+    }
+
+    [RelayCommand]
+    private void ToggleSidebar() => IsSidebarCollapsed = !IsSidebarCollapsed;
+
+    [RelayCommand]
+    private void LoadFen()
+    {
+        try
+        {
+            var parsedPosition = FenParser.Parse(CurrentFen);
+            _position = parsedPosition;
+            CurrentFen = ToFen(parsedPosition);
+            ResetMoveHistory(parsedPosition);
+            PositionMessage = "Position loaded.";
+            SelectedSquareMessage = "Select a square to inspect its contents.";
+            UpdatePositionDetails();
+            RebuildBoard();
+            EvaluatePosition();
+        }
+        catch (FormatException exception)
+        {
+            PositionMessage = $"Invalid FEN: {exception.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private void RestartPosition()
+    {
+        CurrentFen = InitialFen;
+        LoadFen();
+    }
+
+    [RelayCommand]
+    private void FirstMove() => NavigateToPly(0);
+
+    [RelayCommand]
+    private void PreviousMove() => NavigateToPly(Math.Max(0, _currentPly - 1));
+
+    [RelayCommand]
+    private void NextMove() => NavigateToPly(Math.Min(_playedMoves.Count, _currentPly + 1));
+
+    [RelayCommand]
+    private void LastMove() => NavigateToPly(_playedMoves.Count);
+
+    [RelayCommand]
+    private void FlipBoard()
+    {
+        _boardFlipped = !_boardFlipped;
+        RebuildBoard();
+    }
+
+    [RelayCommand]
+    private void SelectSquare(BoardSquareViewModel? square)
+    {
+        if (square is null) return;
+        if (_selectedFrom is not null)
+        {
+            var selectedMove = _selectedMoves.FirstOrDefault(move => move.To == square.Square);
+            if (_selectedMoves.Any(move => move.To == square.Square))
+            {
+                PlayMove(selectedMove);
+                return;
+            }
+        }
+
+        var piece = _position.GetPieceAt(square.Square);
+        if (piece?.Color == _position.SideToMove)
+        {
+            _selectedFrom = square.Square;
+            _selectedMoves = _position.GetLegalMoves(square.Square);
+            SelectedSquareMessage = _selectedMoves.Count == 0
+                ? $"{piece.Color} {piece.Type} on {square.Name} has no legal moves."
+                : $"{piece.Color} {piece.Type} on {square.Name} · {_selectedMoves.Count} legal destinations highlighted.";
+            RebuildBoard();
+            return;
+        }
+
+        _selectedFrom = null;
+        _selectedMoves = [];
+        SelectedSquareMessage = piece is null
+            ? "Choose one of your pieces to see its legal destinations."
+            : $"It is {_position.SideToMove}'s turn. Choose one of your pieces.";
+        RebuildBoard();
+    }
+
+    [RelayCommand]
+    private async Task CopyFenAsync()
+    {
+        var mainWindow = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
+        var clipboard = mainWindow?.Clipboard;
+        if (clipboard is null)
+        {
+            PositionMessage = "Clipboard is unavailable on this platform.";
+            return;
+        }
+
+        await clipboard.SetTextAsync(CurrentFen);
+        PositionMessage = "FEN copied to clipboard.";
+    }
+
+    [RelayCommand]
+    private async Task LoadModelAsync()
+    {
+        var provider = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)
+            ?.MainWindow?.StorageProvider;
+        if (provider is null)
+        {
+            ModelStatusDetail = "File selection is unavailable on this platform.";
+            return;
+        }
+
+        var files = await provider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Load ChessEval model",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("ML.NET model") { Patterns = ["*.zip", "*.mlmodel", "*.model"] },
+                FilePickerFileTypes.All
+            ]
+        });
+        if (files.Count == 0) return;
+        var path = files[0].TryGetLocalPath();
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            ModelStatusDetail = "The selected model is not a local file.";
+            return;
+        }
+
+        ModelStatusDetail = "Loading and checking the model feature input…";
+        PositionEvaluator? loaded = null;
+        try
+        {
+            loaded = await Task.Run(() => PositionEvaluator.Load(path));
+            var previous = _evaluator;
+            _evaluator = loaded;
+            loaded = null;
+            previous?.Dispose();
+
+            ModelStatus = "Loaded";
+            ModelStatusDetail = "Compatible with the current 782-feature input.";
+            ModelFileName = _evaluator.ModelFileName;
+            ModelSchemaVersion = "Not embedded by current model format";
+            ModelFeatureCount = _evaluator.FeatureCount.ToString(CultureInfo.InvariantCulture);
+            ModelChecksum = _evaluator.Checksum;
+            ModelDatasetFingerprint = "Not embedded by current model format";
+            OnPropertyChanged(nameof(HasLoadedModel));
+            EvaluatePosition();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
+        {
+            loaded?.Dispose();
+            ModelStatus = _evaluator is null ? "Incompatible" : "Loaded";
+            ModelStatusDetail = _evaluator is null
+                ? exception.Message
+                : $"Could not load the selected model; the previous model remains active. {exception.Message}";
+            ModelFileName = _evaluator?.ModelFileName ?? System.IO.Path.GetFileName(path);
+            OnPropertyChanged(nameof(HasLoadedModel));
+        }
+    }
+
+    [RelayCommand]
+    private async Task ChooseDatasetAsync()
+    {
+        var provider = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)
+            ?.MainWindow?.StorageProvider;
+        if (provider is null)
+        {
+            DatasetStatus = "File selection is unavailable on this platform.";
+            return;
+        }
+
+        var files = await provider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select a FEN,Evaluation CSV",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("CSV dataset") { Patterns = ["*.csv"] },
+                FilePickerFileTypes.All
+            ]
+        });
+        if (files.Count == 0) return;
+        var path = files[0].TryGetLocalPath();
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            DatasetStatus = "The selected dataset is not a local file.";
+            return;
+        }
+
+        DatasetPath = path;
+        DatasetStatus = "Dataset selected. Run a streaming sample inspection.";
+        OnPropertyChanged(nameof(HasDatasetPath));
+        OnPropertyChanged(nameof(CanInspectDataset));
+    }
+
+    [RelayCommand]
+    private async Task ChooseTrainingDatasetDirectoryAsync()
+    {
+        var provider = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)
+            ?.MainWindow?.StorageProvider;
+        if (provider is null)
+        {
+            TrainingStatus = "Folder selection is unavailable on this platform.";
+            return;
+        }
+
+        var folders = await provider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Select a processed dataset directory",
+            AllowMultiple = false
+        });
+        if (folders.Count > 0)
+            TrainingDatasetPath = folders[0].TryGetLocalPath() ?? folders[0].Name;
+    }
+
+    [RelayCommand]
+    private async Task InspectDatasetAsync()
+    {
+        if (!HasDatasetPath) return;
+        _datasetCancellation?.Dispose();
+        _datasetCancellation = new CancellationTokenSource();
+        IsInspectingDataset = true;
+        OnPropertyChanged(nameof(CanInspectDataset));
+        DatasetProgress = 0;
+        DatasetStatus = $"Inspecting up to {DatasetSampleLimit:N0} rows…";
+        var cancellationToken = _datasetCancellation.Token;
+        IProgress<DatasetProgress> progress = new Progress<DatasetProgress>(value =>
+        {
+            DatasetProgress = Math.Min(100, value.Rows * 100d / DatasetSampleLimit);
+            DatasetStatus = $"Scanned {value.Rows:N0} rows…";
+        });
+
+        try
+        {
+            var report = await Task.Run(() => DatasetInspector.Inspect(
+                DatasetPath, DatasetSampleLimit, progress: value => progress.Report(value),
+                cancellationToken: cancellationToken, duplicateFilterPower: 20), cancellationToken);
+
+            DatasetRows = report.RowsRead.ToString("N0", CultureInfo.InvariantCulture);
+            DatasetCpRecords = report.Centipawns.NumericCount.ToString("N0", CultureInfo.InvariantCulture);
+            DatasetMateRecords = report.MateCount.ToString("N0", CultureInfo.InvariantCulture);
+            DatasetInvalidRecords = report.InvalidRows.ToString("N0", CultureInfo.InvariantCulture);
+            DatasetPreprocessing = "Not run";
+            DatasetProcessedAvailability = "Not connected to a preprocessing API";
+            DatasetStatus = $"Inspection complete · {report.ValidFens:N0} structurally valid FENs · {report.InvalidFens:N0} malformed FENs";
+            DatasetProgress = 100;
+        }
+        catch (OperationCanceledException)
+        {
+            DatasetStatus = "Dataset inspection cancelled.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FormatException or ArgumentException)
+        {
+            DatasetStatus = $"Dataset inspection failed: {exception.Message}";
+        }
+        finally
+        {
+            IsInspectingDataset = false;
+            OnPropertyChanged(nameof(CanInspectDataset));
+            _datasetCancellation?.Dispose();
+            _datasetCancellation = null;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelDatasetInspection() => _datasetCancellation?.Cancel();
+
+    [RelayCommand]
+    private void StartTraining() =>
+        TrainingStatus = "Training was not started: model training APIs are not implemented in the current solution.";
+
+    private void EvaluatePosition()
+    {
+        if (_evaluator is null)
+        {
+            EvaluationText = "—";
+            EvaluationDetail = "No model loaded";
+            EvaluationBarValue = 50;
+            return;
+        }
+
+        try
+        {
+            var centipawns = _evaluator.PredictCentipawns(_position);
+            EvaluationText = (centipawns >= 0 ? "+" : "") +
+                             (centipawns / 100f).ToString("0.00", CultureInfo.InvariantCulture);
+            EvaluationDetail = $"{centipawns.ToString("+0.##;-0.##;0", CultureInfo.InvariantCulture)} CP · White perspective";
+            EvaluationBarValue = 50 + Math.Clamp(centipawns, -1000, 1000) / 20f;
+            EvaluationHistory.Insert(0, new EvaluationHistoryEntry(
+                CurrentFen, EvaluationText, DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)));
+            while (EvaluationHistory.Count > 12) EvaluationHistory.RemoveAt(EvaluationHistory.Count - 1);
+            OnPropertyChanged(nameof(HasEvaluationHistory));
+            OnPropertyChanged(nameof(ShowNoEvaluationHistory));
+            PositionMessage = "Position evaluated by the loaded model.";
+        }
+        catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or ArgumentException)
+        {
+            EvaluationText = "—";
+            EvaluationDetail = "Prediction failed";
+            PositionMessage = $"Evaluation failed: {exception.Message}";
+        }
+    }
+
+    private void UpdatePositionDetails()
+    {
+        SideToMove = _position.SideToMove == PieceColor.White ? "White to move" : "Black to move";
+        var whiteMaterial = 0;
+        var blackMaterial = 0;
+        for (var square = 0; square < 64; square++)
+        {
+            var piece = _position.GetPieceAt(square);
+            if (piece is null) continue;
+            var value = piece.Type switch
+            {
+                PieceType.Pawn => 100,
+                PieceType.Knight => 320,
+                PieceType.Bishop => 330,
+                PieceType.Rook => 500,
+                PieceType.Queen => 900,
+                _ => 0
+            };
+            if (piece.Color == PieceColor.White) whiteMaterial += value;
+            else blackMaterial += value;
+        }
+
+        var difference = (whiteMaterial - blackMaterial) / 100f;
+        MaterialBalance = $"White {(difference >= 0 ? "+" : "")}{difference:0.00}";
+    }
+
+    private void RebuildBoard()
+    {
+        BoardSquares.Clear();
+        for (var displayRank = 0; displayRank < 8; displayRank++)
+        {
+            for (var displayFile = 0; displayFile < 8; displayFile++)
+            {
+                var file = _boardFlipped ? 7 - displayFile : displayFile;
+                var rank = _boardFlipped ? displayRank : 7 - displayRank;
+                var square = rank * 8 + file;
+                BoardSquares.Add(new BoardSquareViewModel(
+                    square,
+                    $"{(char)('a' + file)}{rank + 1}",
+                    _position.GetPieceAt(square),
+                    (file + rank) % 2 == 0,
+                    displayRank == 7 ? ((char)('a' + file)).ToString() : "",
+                    displayFile == 0 ? (rank + 1).ToString(CultureInfo.InvariantCulture) : "",
+                    SelectSquareCommand,
+                    _selectedFrom == square,
+                    _selectedMoves.Any(move => move.To == square),
+                    IsLastMoveSquare(square)));
+            }
+        }
+    }
+
+    private void PlayMove(ChessMove move)
+    {
+        try
+        {
+            if (_currentPly < _playedMoves.Count)
+            {
+                _playedMoves.RemoveRange(_currentPly, _playedMoves.Count - _currentPly);
+                _positions.RemoveRange(_currentPly + 1, _positions.Count - _currentPly - 1);
+            }
+
+            _position = _position.ApplyMove(move);
+            _playedMoves.Add(move);
+            _positions.Add(_position);
+            _currentPly++;
+            _selectedFrom = null;
+            _selectedMoves = [];
+            CurrentFen = ToFen(_position);
+            var movesAvailable = Enumerable.Range(0, 64)
+                .Any(from => _position.GetLegalMoves(from).Count > 0);
+            SelectedSquareMessage = movesAvailable
+                ? $"{_position.SideToMove} to move."
+                : "No legal moves remain in this position.";
+            PositionMessage = $"Played {FormatMove(move)}.";
+            UpdatePositionDetails();
+            RebuildBoard();
+            UpdateMoveNavigationState();
+            EvaluatePosition();
+        }
+        catch (ArgumentException exception)
+        {
+            SelectedSquareMessage = $"Move could not be played: {exception.Message}";
+        }
+    }
+
+    private void NavigateToPly(int ply)
+    {
+        if (ply < 0 || ply > _playedMoves.Count) return;
+        _currentPly = ply;
+        _position = _positions[ply];
+        _selectedFrom = null;
+        _selectedMoves = [];
+        CurrentFen = ToFen(_position);
+        SelectedSquareMessage = "Position restored from move history.";
+        PositionMessage = ply == 0 ? "Showing the initial position." : $"Showing move {ply}.";
+        UpdatePositionDetails();
+        RebuildBoard();
+        UpdateMoveNavigationState();
+        EvaluatePosition();
+    }
+
+    private void ResetMoveHistory(ChessPosition position)
+    {
+        _positions.Clear();
+        _positions.Add(position);
+        _playedMoves.Clear();
+        _currentPly = 0;
+        _selectedFrom = null;
+        _selectedMoves = [];
+        UpdateMoveNavigationState();
+    }
+
+    private void UpdateMoveNavigationState()
+    {
+        OnPropertyChanged(nameof(CanNavigateBackward));
+        OnPropertyChanged(nameof(CanNavigateForward));
+        OnPropertyChanged(nameof(MoveHistoryStatus));
+    }
+
+    private bool IsLastMoveSquare(int square)
+    {
+        if (_currentPly == 0) return false;
+        var move = _playedMoves[_currentPly - 1];
+        return square == move.From || square == move.To;
+    }
+
+    private static string FormatMove(ChessMove move) =>
+        $"{SquareName(move.From)}{SquareName(move.To)}" +
+        (move.Promotion is PieceType promotion ? $"={promotion}" : "");
+
+    private static string SquareName(int square) =>
+        $"{(char)('a' + square % 8)}{square / 8 + 1}";
+
+    private static string ToFen(ChessPosition position)
+    {
+        var board = new System.Text.StringBuilder();
+        for (var rank = 7; rank >= 0; rank--)
+        {
+            if (rank != 7) board.Append('/');
+            var emptySquares = 0;
+            for (var file = 0; file < 8; file++)
+            {
+                var piece = position.GetPieceAt(file, rank);
+                if (piece is null)
+                {
+                    emptySquares++;
+                    continue;
+                }
+
+                if (emptySquares > 0)
+                {
+                    board.Append(emptySquares);
+                    emptySquares = 0;
+                }
+
+                var symbol = piece.Type switch
+                {
+                    PieceType.Pawn => 'p',
+                    PieceType.Knight => 'n',
+                    PieceType.Bishop => 'b',
+                    PieceType.Rook => 'r',
+                    PieceType.Queen => 'q',
+                    _ => 'k'
+                };
+                board.Append(piece.Color == PieceColor.White ? char.ToUpperInvariant(symbol) : symbol);
+            }
+
+            if (emptySquares > 0) board.Append(emptySquares);
+        }
+
+        var castling = new System.Text.StringBuilder();
+        if (position.CastlingRights.HasFlag(CastlingRights.WhiteKingSide)) castling.Append('K');
+        if (position.CastlingRights.HasFlag(CastlingRights.WhiteQueenSide)) castling.Append('Q');
+        if (position.CastlingRights.HasFlag(CastlingRights.BlackKingSide)) castling.Append('k');
+        if (position.CastlingRights.HasFlag(CastlingRights.BlackQueenSide)) castling.Append('q');
+        var enPassant = position.EnPassantSquare is int target
+            ? $"{(char)('a' + target % 8)}{target / 8 + 1}"
+            : "-";
+        return $"{board} {(position.SideToMove == PieceColor.White ? "w" : "b")} " +
+               $"{(castling.Length == 0 ? "-" : castling)} {enPassant} {position.HalfmoveClock} {position.FullmoveNumber}";
+    }
 }
+
+public partial class BoardSquareViewModel : ObservableObject
+{
+    private static readonly IBrush LightSquareBrush = Brush.Parse("#E5D9C5");
+    private static readonly IBrush DarkSquareBrush = Brush.Parse("#78915E");
+    private static readonly IBrush SelectedSquareBrush = Brush.Parse("#81B64C");
+    private static readonly IBrush LegalLightSquareBrush = Brush.Parse("#D9E7A8");
+    private static readonly IBrush LegalDarkSquareBrush = Brush.Parse("#A6C879");
+    private static readonly IBrush LastLightSquareBrush = Brush.Parse("#F0D77A");
+    private static readonly IBrush LastDarkSquareBrush = Brush.Parse("#A5A957");
+
+    public int Square { get; }
+    public string Name { get; }
+    public string PieceSymbol { get; }
+    public string PieceColor { get; }
+    public string FileCoordinate { get; }
+    public string RankCoordinate { get; }
+    public System.Windows.Input.ICommand SelectCommand { get; }
+    public IBrush SquareBrush => IsSelected
+        ? SelectedSquareBrush
+        : IsLastMove ? (IsLight ? LastLightSquareBrush : LastDarkSquareBrush)
+        : IsLegalDestination ? (IsLight ? LegalLightSquareBrush : LegalDarkSquareBrush)
+        : IsLight ? LightSquareBrush : DarkSquareBrush;
+    public IBrush CoordinateBrush => IsLight ? Brush.Parse("#526343") : Brush.Parse("#E7EBDD");
+    public IBrush PieceBrush => PieceColor == "White" ? Brush.Parse("#F5F2E9") : Brush.Parse("#202327");
+    public bool IsLight { get; }
+    public bool IsLegalDestination { get; }
+    public bool IsLastMove { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SquareBrush))]
+    private bool _isSelected;
+
+    public BoardSquareViewModel(int square, string name, ChessPiece? piece, bool isLight,
+        string fileCoordinate, string rankCoordinate, System.Windows.Input.ICommand selectCommand,
+        bool isSelected, bool isLegalDestination, bool isLastMove)
+    {
+        Square = square;
+        Name = name;
+        IsLight = isLight;
+        FileCoordinate = fileCoordinate;
+        RankCoordinate = rankCoordinate;
+        PieceColor = piece?.Color.ToString() ?? "";
+        SelectCommand = selectCommand;
+        IsSelected = isSelected;
+        IsLegalDestination = isLegalDestination;
+        IsLastMove = isLastMove;
+        PieceSymbol = piece is null ? "" : (piece.Color, piece.Type) switch
+        {
+            (ChessEval.Core.PieceColor.White, PieceType.King) => "♔",
+            (ChessEval.Core.PieceColor.White, PieceType.Queen) => "♕",
+            (ChessEval.Core.PieceColor.White, PieceType.Rook) => "♖",
+            (ChessEval.Core.PieceColor.White, PieceType.Bishop) => "♗",
+            (ChessEval.Core.PieceColor.White, PieceType.Knight) => "♘",
+            (ChessEval.Core.PieceColor.White, PieceType.Pawn) => "♙",
+            (ChessEval.Core.PieceColor.Black, PieceType.King) => "♚",
+            (ChessEval.Core.PieceColor.Black, PieceType.Queen) => "♛",
+            (ChessEval.Core.PieceColor.Black, PieceType.Rook) => "♜",
+            (ChessEval.Core.PieceColor.Black, PieceType.Bishop) => "♝",
+            (ChessEval.Core.PieceColor.Black, PieceType.Knight) => "♞",
+            _ => "♟"
+        };
+    }
+}
+
+public sealed record EvaluationHistoryEntry(string Fen, string Score, string Time);

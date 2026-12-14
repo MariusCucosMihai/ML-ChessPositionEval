@@ -37,4 +37,10 @@ public sealed class ChessPosition
     }
 
     public ChessPiece?[] GetBoardCopy() => (ChessPiece?[])_board.Clone();
+
+    public IReadOnlyList<ChessMove> GetLegalMoves(int fromSquare) =>
+        ChessRules.GetLegalMoves(this, fromSquare);
+
+    public ChessPosition ApplyMove(ChessMove move) =>
+        ChessRules.ApplyMove(this, move);
 }

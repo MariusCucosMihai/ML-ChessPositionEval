@@ -2,8 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:ChessEval"
              x:Class="ChessEval.App"
-             RequestedThemeVariant="Default">
-             <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+             RequestedThemeVariant="Dark">
 
     <Application.DataTemplates>
         <local:ViewLocator />
@@ -11,5 +10,52 @@
 
     <Application.Styles>
         <Fluent2Theme />
+        <Style Selector="TextBlock">
+            <Setter Property="FontFamily" Value="Inter" />
+            <Setter Property="Foreground" Value="#F1F3F5" />
+        </Style>
+        <Style Selector="Button.nav-item">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#A7ADB5" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="14,11" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style Selector="Button.nav-item:pointerover">
+            <Setter Property="Background" Value="#2D3238" />
+            <Setter Property="Foreground" Value="#F1F3F5" />
+        </Style>
+        <Style Selector="Button.nav-item.active">
+            <Setter Property="Background" Value="#33432E" />
+            <Setter Property="Foreground" Value="#A8D47C" />
+        </Style>
+        <Style Selector="Button.control-button">
+            <Setter Property="Background" Value="#30353B" />
+            <Setter Property="Foreground" Value="#F1F3F5" />
+            <Setter Property="BorderBrush" Value="#3A4047" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,9" />
+        </Style>
+        <Style Selector="Button.accent-button">
+            <Setter Property="Background" Value="#81B64C" />
+            <Setter Property="Foreground" Value="#121710" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="15,10" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Border.panel">
+            <Setter Property="Background" Value="#262A2F" />
+            <Setter Property="BorderBrush" Value="#343940" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="Background" Value="#1C1F23" />
+            <Setter Property="Foreground" Value="#F1F3F5" />
+            <Setter Property="BorderBrush" Value="#3A4047" />
+            <Setter Property="CornerRadius" Value="7" />
+        </Style>
     </Application.Styles>
 </Application>
