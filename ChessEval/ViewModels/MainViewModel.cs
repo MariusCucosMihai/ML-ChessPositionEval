@@ -21,10 +21,13 @@ public partial class MainViewModel : ViewModelBase
     private ChessPosition _position = FenParser.Parse(InitialFen);
     private PositionEvaluator? _evaluator;
     private CancellationTokenSource? _analysisCancellation;
+    private CancellationTokenSource? _botMoveCancellation;
     private CancellationTokenSource? _datasetCancellation;
+    private PieceColor _humanColor = PieceColor.White;
     private readonly List<ChessPosition> _positions = [];
     private readonly List<ChessMove> _playedMoves = [];
     private bool _boardFlipped;
+    private bool _gameFinished;
     private int _currentPly;
     private int? _selectedFrom;
     private IReadOnlyList<ChessMove> _selectedMoves = [];
@@ -56,6 +59,9 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] private string _evaluationDetail = "No model loaded";
     [ObservableProperty] private string _bestMovesText = "Load a model to analyze candidate moves.";
     [ObservableProperty] private string _mateSearchText = "Forced-mate search is unavailable.";
+    [ObservableProperty] private bool _isGameMode;
+    [ObservableProperty] private bool _isBotThinking;
+    [ObservableProperty] private string _gameStatus = "Choose a side to start a game.";
     [ObservableProperty] private float _evaluationBarValue = 50;
     [ObservableProperty] private string _modelStatus = "Missing";
     [ObservableProperty] private string _modelStatusDetail = "No model loaded";
@@ -101,13 +107,16 @@ public partial class MainViewModel : ViewModelBase
     public bool ShowNavLabels => !IsSidebarCollapsed;
     public string SidebarToggleGlyph => IsSidebarCollapsed ? "›" : "‹";
     public bool HasLoadedModel => _evaluator is not null;
+    public bool CanStartGame => _evaluator is not null && !IsGameMode;
+    public bool CanStopGame => IsGameMode;
+    public bool IsNotGameMode => !IsGameMode;
     public bool HasDatasetPath => !string.IsNullOrWhiteSpace(DatasetPath);
     public bool CanInspectDataset => HasDatasetPath && !IsInspectingDataset;
     public bool HasEvaluationHistory => EvaluationHistory.Count > 0;
     public bool ShowNoEvaluationHistory => !HasEvaluationHistory;
     public string PositionPhase => "Not available in current Core API";
-    public bool CanNavigateBackward => _currentPly > 0;
-    public bool CanNavigateForward => _currentPly < _playedMoves.Count;
+    public bool CanNavigateBackward => !IsGameMode && _currentPly > 0;
+    public bool CanNavigateForward => !IsGameMode && _currentPly < _playedMoves.Count;
     public string MoveHistoryStatus => _playedMoves.Count == 0
         ? "Select one of your pieces, then choose a highlighted legal destination."
         : $"Move {_currentPly} of {_playedMoves.Count}" +
@@ -136,6 +145,7 @@ public partial class MainViewModel : ViewModelBase
         try
         {
             var parsedPosition = FenParser.Parse(CurrentFen);
+            StopGameMode();
             _position = parsedPosition;
             CurrentFen = ToFen(parsedPosition);
             ResetMoveHistory(parsedPosition);
@@ -154,9 +164,24 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void RestartPosition()
     {
+        if (IsGameMode)
+        {
+            StartGame(_humanColor);
+            return;
+        }
+
         CurrentFen = InitialFen;
         LoadFen();
     }
+
+    [RelayCommand]
+    private void StartGameAsWhite() => StartGame(PieceColor.White);
+
+    [RelayCommand]
+    private void StartGameAsBlack() => StartGame(PieceColor.Black);
+
+    [RelayCommand]
+    private void StopGame() => StopGameMode();
 
     [RelayCommand]
     private void FirstMove() => NavigateToPly(0);
@@ -181,6 +206,18 @@ public partial class MainViewModel : ViewModelBase
     private void SelectSquare(BoardSquareViewModel? square)
     {
         if (square is null) return;
+        if (IsGameMode && _gameFinished)
+        {
+            SelectedSquareMessage = "The game is over. Restart the position to play again.";
+            return;
+        }
+
+        if (IsGameMode && (_position.SideToMove != _humanColor || IsBotThinking))
+        {
+            SelectedSquareMessage = IsBotThinking ? "The bot is thinking…" : "Wait for the bot to move.";
+            return;
+        }
+
         if (_selectedFrom is not null)
         {
             var selectedMove = _selectedMoves.FirstOrDefault(move => move.To == square.Square);
@@ -262,6 +299,7 @@ public partial class MainViewModel : ViewModelBase
             loaded = await Task.Run(() => PositionEvaluator.Load(path));
             var previous = _evaluator;
             CancelPositionAnalysis();
+            CancelBotMove();
             _evaluator = loaded;
             loaded = null;
             previous?.Dispose();
@@ -274,7 +312,11 @@ public partial class MainViewModel : ViewModelBase
             ModelChecksum = _evaluator.Checksum;
             ModelDatasetFingerprint = "Not embedded by current model format";
             OnPropertyChanged(nameof(HasLoadedModel));
+            OnPropertyChanged(nameof(CanStartGame));
             EvaluatePosition();
+            UpdateGameStatus();
+            if (IsGameMode && !_gameFinished && _position.SideToMove != _humanColor)
+                ScheduleBotMove();
         }
         catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
         {
@@ -443,6 +485,165 @@ public partial class MainViewModel : ViewModelBase
             EvaluationDetail = "Prediction failed";
             PositionMessage = $"Evaluation failed: {exception.Message}";
         }
+
+    }
+
+    private void StartGame(PieceColor humanColor)
+    {
+        if (_evaluator is null)
+        {
+            GameStatus = "Load a compatible model before starting a game.";
+            return;
+        }
+
+        CancelBotMove();
+        _humanColor = humanColor;
+        _gameFinished = false;
+        _boardFlipped = humanColor == PieceColor.Black;
+        IsGameMode = true;
+        OnPropertyChanged(nameof(CanStartGame));
+        OnPropertyChanged(nameof(CanStopGame));
+        OnPropertyChanged(nameof(IsNotGameMode));
+        CurrentFen = InitialFen;
+        _position = FenParser.Parse(InitialFen);
+        ResetMoveHistory(_position);
+        SelectedSquareMessage = "Select one of your pieces to make a move.";
+        PositionMessage = $"Game started · you play {_humanColor}.";
+        UpdatePositionDetails();
+        RebuildBoard();
+        EvaluatePosition();
+        UpdateGameStatus();
+        if (_position.SideToMove != _humanColor)
+            ScheduleBotMove();
+    }
+
+    private void StopGameMode()
+    {
+        if (!IsGameMode && _botMoveCancellation is null) return;
+        CancelBotMove();
+        _gameFinished = false;
+        IsGameMode = false;
+        GameStatus = "Game stopped.";
+        OnPropertyChanged(nameof(CanStartGame));
+        OnPropertyChanged(nameof(CanStopGame));
+        OnPropertyChanged(nameof(IsNotGameMode));
+        UpdateMoveNavigationState();
+        RebuildBoard();
+    }
+
+    private void UpdateGameStatus()
+    {
+        if (!IsGameMode) return;
+        var legalMoves = _position.GetLegalMoves();
+        _gameFinished = false;
+        if (legalMoves.Count == 0)
+        {
+            _gameFinished = true;
+            GameStatus = _position.IsInCheck()
+                ? $"Checkmate · {(_position.SideToMove == _humanColor ? "bot wins" : "you win")}."
+                : "Draw by stalemate.";
+            CancelBotMove();
+            return;
+        }
+
+        if (_position.HalfmoveClock >= 100)
+        {
+            _gameFinished = true;
+            GameStatus = "Draw by the 50-move rule.";
+            CancelBotMove();
+            return;
+        }
+
+        var currentKey = GetRepetitionKey(_position);
+        var repetitions = _positions.Count(position => GetRepetitionKey(position) == currentKey);
+        if (repetitions >= 3)
+        {
+            _gameFinished = true;
+            GameStatus = "Draw by threefold repetition.";
+            CancelBotMove();
+            return;
+        }
+
+        GameStatus = IsBotThinking
+            ? "Bot is thinking…"
+            : _position.SideToMove == _humanColor
+                ? $"Your turn · {_humanColor}."
+                : "Bot to move.";
+    }
+
+    private static string GetRepetitionKey(ChessPosition position)
+    {
+        var fields = ToFen(position).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return string.Join(' ', fields.Take(4));
+    }
+
+    private void ScheduleBotMove()
+    {
+        if (!IsGameMode || _gameFinished || _evaluator is null || _position.SideToMove == _humanColor)
+            return;
+
+        CancelBotMove();
+        var cancellation = new CancellationTokenSource();
+        _botMoveCancellation = cancellation;
+        var evaluator = _evaluator;
+        var position = _position;
+        IsBotThinking = true;
+        GameStatus = "Bot is thinking…";
+        SelectedSquareMessage = "The bot is choosing its best move…";
+        RebuildBoard();
+        _ = PlayBotMoveAsync(evaluator, position, cancellation);
+    }
+
+    private async Task PlayBotMoveAsync(
+        PositionEvaluator evaluator, ChessPosition position, CancellationTokenSource cancellation)
+    {
+        try
+        {
+            var candidate = await Task.Run(
+                () => evaluator.GetBestMove(position, cancellation.Token), cancellation.Token);
+            if (!ReferenceEquals(_botMoveCancellation, cancellation) ||
+                !ReferenceEquals(_evaluator, evaluator) || !ReferenceEquals(_position, position) ||
+                !IsGameMode)
+                return;
+
+            _botMoveCancellation = null;
+            IsBotThinking = false;
+            if (candidate is null)
+            {
+                UpdateGameStatus();
+                return;
+            }
+
+            PlayMove(candidate.Move);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or ArgumentException)
+        {
+            if (ReferenceEquals(_botMoveCancellation, cancellation))
+            {
+                _botMoveCancellation = null;
+                IsBotThinking = false;
+                GameStatus = $"Bot move failed: {exception.Message}";
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_botMoveCancellation, cancellation))
+            {
+                _botMoveCancellation = null;
+                IsBotThinking = false;
+            }
+            cancellation.Dispose();
+        }
+    }
+
+    private void CancelBotMove()
+    {
+        _botMoveCancellation?.Cancel();
+        _botMoveCancellation = null;
+        IsBotThinking = false;
     }
 
     private void StartPositionAnalysis(PositionEvaluator evaluator, ChessPosition position)
@@ -584,6 +785,12 @@ public partial class MainViewModel : ViewModelBase
             RebuildBoard();
             UpdateMoveNavigationState();
             EvaluatePosition();
+            if (IsGameMode)
+            {
+                UpdateGameStatus();
+                if (!_gameFinished && _position.SideToMove != _humanColor)
+                    ScheduleBotMove();
+            }
         }
         catch (ArgumentException exception)
         {

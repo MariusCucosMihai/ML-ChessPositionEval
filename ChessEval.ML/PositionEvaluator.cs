@@ -81,6 +81,13 @@ public sealed class PositionEvaluator : IDisposable
         return new PositionAnalysis(candidates, mate);
     }
 
+    public MoveCandidate? GetBestMove(ChessPosition position, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(position);
+        cancellationToken.ThrowIfCancellationRequested();
+        return FindBestMoves(position, cancellationToken).FirstOrDefault();
+    }
+
     public void Dispose()
     {
         lock (_predictionLock)

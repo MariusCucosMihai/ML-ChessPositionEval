@@ -125,6 +125,35 @@
                                        FontSize="11" Foreground="#929AA3" VerticalAlignment="Center" />
                         </Grid>
 
+                        <Border Classes="panel" Padding="14">
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12"
+                                  RowSpacing="9">
+                                <StackPanel>
+                                    <TextBlock Text="Play against the bot" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock Text="The bot ranks legal moves using the loaded model."
+                                               FontSize="10" Foreground="#929AA3" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7"
+                                            IsVisible="{Binding IsNotGameMode}">
+                                    <Button Classes="accent-button" Command="{Binding StartGameAsWhiteCommand}"
+                                            IsEnabled="{Binding CanStartGame}">
+                                        <TextBlock Text="Play White" />
+                                    </Button>
+                                    <Button Classes="control-button" Command="{Binding StartGameAsBlackCommand}"
+                                            IsEnabled="{Binding CanStartGame}">
+                                        <TextBlock Text="Play Black" />
+                                    </Button>
+                                </StackPanel>
+                                <TextBlock Grid.Row="1" Text="{Binding GameStatus}" FontSize="11"
+                                           Foreground="#A8D47C" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <Button Grid.Row="1" Grid.Column="1" Classes="control-button"
+                                        Command="{Binding StopGameCommand}" IsEnabled="{Binding CanStopGame}"
+                                        IsVisible="{Binding IsGameMode}">
+                                    <TextBlock Text="Stop game" />
+                                </Button>
+                            </Grid>
+                        </Border>
+
                         <Border Classes="panel" Padding="14" HorizontalAlignment="Center">
                             <Viewbox Stretch="Uniform" MaxWidth="610" MaxHeight="610">
                                 <Border Width="596" Height="596" Padding="5" Background="#17191C"
