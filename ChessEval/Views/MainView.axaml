@@ -258,6 +258,22 @@
                             </Border>
 
                             <Border Classes="panel" Padding="15">
+                                <StackPanel Spacing="9">
+                                    <TextBlock Text="Best candidate moves" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding BestMovesText}" FontSize="12" FontFamily="Consolas"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="Two-ply model ranking; suggestions are estimates, not engine proof."
+                                               FontSize="9" Foreground="#89919A" TextWrapping="Wrap" />
+                                    <Border Height="1" Background="#383E45" />
+                                    <TextBlock Text="Forced mate search" FontSize="12" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding MateSearchText}" FontSize="11" Foreground="#A7ADB5"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="Searches up to 3 moves ahead; a search limit may prevent a conclusion."
+                                               FontSize="9" Foreground="#89919A" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="panel" Padding="15">
                                 <StackPanel Spacing="11">
                                     <TextBlock Text="Position details" FontSize="14" FontWeight="SemiBold" />
                                     <Grid ColumnDefinitions="*,Auto">
@@ -369,7 +385,7 @@
                     <Border Classes="panel" Padding="18">
                         <StackPanel Spacing="7">
                             <TextBlock Text="Compatibility notes" FontSize="13" FontWeight="SemiBold" />
-                            <TextBlock Text="The app verifies that the model accepts ChessEval's existing 782-feature vector and produces a finite score. The current model format does not expose a schema version or dataset fingerprint, so neither is inferred."
+                            <TextBlock Text="The app detects the model's fixed-size feature vector and supports the 782, 799, 823, and 857-feature schemas. It checks that a finite score can be produced; schema and dataset metadata are not inferred from the model."
                                        FontSize="11" Foreground="#A7ADB5" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>

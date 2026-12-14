@@ -114,4 +114,19 @@ public class PositionAndFeaturesTests
         Assert.Equal(2f / 24f, features[855], 6);
         Assert.Equal(22f / 24f, features[856], 6);
     }
+
+    [Fact]
+    public void FindsForcedMateInOne()
+    {
+        var position = FenParser.Parse("7k/8/5KQ1/8/8/8/8/8 w - - 0 1");
+
+        var result = MateFinder.FindForcedMate(position, maximumMoves: 1);
+
+        Assert.NotNull(result.ForcedMate);
+        Assert.True(result.SearchCompleted);
+        Assert.Equal(1, result.ForcedMate.MovesToMate);
+        var afterMove = position.ApplyMove(result.ForcedMate.FirstMove);
+        Assert.Empty(afterMove.GetLegalMoves());
+        Assert.True(afterMove.IsInCheck());
+    }
 }

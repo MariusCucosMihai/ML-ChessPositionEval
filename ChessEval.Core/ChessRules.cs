@@ -20,6 +20,22 @@ internal static class ChessRules
     private static readonly (int File, int Rank)[] RookDirections =
         [(-1, 0), (1, 0), (0, -1), (0, 1)];
 
+    public static IReadOnlyList<ChessMove> GetLegalMoves(ChessPosition position)
+    {
+        ArgumentNullException.ThrowIfNull(position);
+        var legalMoves = new List<ChessMove>();
+        for (var fromSquare = 0; fromSquare < 64; fromSquare++)
+            legalMoves.AddRange(GetLegalMoves(position, fromSquare));
+        return legalMoves;
+    }
+
+    public static bool IsInCheck(ChessPosition position, PieceColor color)
+    {
+        ArgumentNullException.ThrowIfNull(position);
+        var kingSquare = FindKing(position, color);
+        return kingSquare >= 0 && IsSquareAttacked(position, kingSquare, Opponent(color));
+    }
+
     public static IReadOnlyList<ChessMove> GetLegalMoves(ChessPosition position, int fromSquare)
     {
         ArgumentNullException.ThrowIfNull(position);

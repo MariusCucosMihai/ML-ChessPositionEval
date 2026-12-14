@@ -41,6 +41,12 @@ public sealed class ChessPosition
     public IReadOnlyList<ChessMove> GetLegalMoves(int fromSquare) =>
         ChessRules.GetLegalMoves(this, fromSquare);
 
+    public IReadOnlyList<ChessMove> GetLegalMoves() =>
+        ChessRules.GetLegalMoves(this);
+
+    public bool IsInCheck() =>
+        ChessRules.IsInCheck(this, SideToMove);
+
     public ChessPosition ApplyMove(ChessMove move) =>
         ChessRules.ApplyMove(this, move);
 }

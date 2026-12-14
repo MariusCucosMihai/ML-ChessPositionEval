@@ -20,6 +20,7 @@ public partial class MainViewModel : ViewModelBase
     private const long DatasetSampleLimit = 100_000;
     private ChessPosition _position = FenParser.Parse(InitialFen);
     private PositionEvaluator? _evaluator;
+    private CancellationTokenSource? _analysisCancellation;
     private CancellationTokenSource? _datasetCancellation;
     private readonly List<ChessPosition> _positions = [];
     private readonly List<ChessMove> _playedMoves = [];
@@ -53,6 +54,8 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] private string _materialBalance = "—";
     [ObservableProperty] private string _evaluationText = "—";
     [ObservableProperty] private string _evaluationDetail = "No model loaded";
+    [ObservableProperty] private string _bestMovesText = "Load a model to analyze candidate moves.";
+    [ObservableProperty] private string _mateSearchText = "Forced-mate search is unavailable.";
     [ObservableProperty] private float _evaluationBarValue = 50;
     [ObservableProperty] private string _modelStatus = "Missing";
     [ObservableProperty] private string _modelStatusDetail = "No model loaded";
@@ -258,14 +261,15 @@ public partial class MainViewModel : ViewModelBase
         {
             loaded = await Task.Run(() => PositionEvaluator.Load(path));
             var previous = _evaluator;
+            CancelPositionAnalysis();
             _evaluator = loaded;
             loaded = null;
             previous?.Dispose();
 
             ModelStatus = "Loaded";
-            ModelStatusDetail = "Compatible with the current 782-feature input.";
+            ModelStatusDetail = $"Compatible with schema v{(int)_evaluator.SchemaVersion} ({_evaluator.FeatureCount} features).";
             ModelFileName = _evaluator.ModelFileName;
-            ModelSchemaVersion = "Not embedded by current model format";
+            ModelSchemaVersion = $"v{(int)_evaluator.SchemaVersion}";
             ModelFeatureCount = _evaluator.FeatureCount.ToString(CultureInfo.InvariantCulture);
             ModelChecksum = _evaluator.Checksum;
             ModelDatasetFingerprint = "Not embedded by current model format";
@@ -397,10 +401,23 @@ public partial class MainViewModel : ViewModelBase
 
     private void EvaluatePosition()
     {
+        CancelPositionAnalysis();
         if (_evaluator is null)
         {
             EvaluationText = "—";
             EvaluationDetail = "No model loaded";
+            EvaluationBarValue = 50;
+            BestMovesText = "Load a model to analyze candidate moves.";
+            MateSearchText = "Load a model to start analysis.";
+            return;
+        }
+
+        if (_position.GetLegalMoves().Count == 0)
+        {
+            EvaluationText = "—";
+            EvaluationDetail = _position.IsInCheck() ? "Checkmate" : "Stalemate";
+            BestMovesText = "No legal moves.";
+            MateSearchText = EvaluationDetail;
             EvaluationBarValue = 50;
             return;
         }
@@ -418,6 +435,7 @@ public partial class MainViewModel : ViewModelBase
             OnPropertyChanged(nameof(HasEvaluationHistory));
             OnPropertyChanged(nameof(ShowNoEvaluationHistory));
             PositionMessage = "Position evaluated by the loaded model.";
+            StartPositionAnalysis(_evaluator, _position);
         }
         catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or ArgumentException)
         {
@@ -426,6 +444,67 @@ public partial class MainViewModel : ViewModelBase
             PositionMessage = $"Evaluation failed: {exception.Message}";
         }
     }
+
+    private void StartPositionAnalysis(PositionEvaluator evaluator, ChessPosition position)
+    {
+        var cancellation = new CancellationTokenSource();
+        _analysisCancellation = cancellation;
+        BestMovesText = "Analyzing candidate moves…";
+        MateSearchText = "Searching for forced mate in up to 3 moves…";
+        _ = AnalyzePositionAsync(evaluator, position, cancellation);
+    }
+
+    private async Task AnalyzePositionAsync(
+        PositionEvaluator evaluator, ChessPosition position, CancellationTokenSource cancellation)
+    {
+        try
+        {
+            var analysis = await Task.Run(
+                () => evaluator.AnalyzePosition(position, cancellation.Token), cancellation.Token);
+            if (!ReferenceEquals(_analysisCancellation, cancellation) ||
+                !ReferenceEquals(_evaluator, evaluator) || !ReferenceEquals(_position, position))
+                return;
+
+            BestMovesText = analysis.BestMoves.Count == 0
+                ? "No legal moves."
+                : string.Join(Environment.NewLine, analysis.BestMoves.Select((candidate, index) =>
+                    $"{index + 1}. {FormatMove(candidate.Move)}  {FormatEvaluation(candidate.ScoreCentipawns)}"));
+
+            var mateSearch = analysis.MateSearch;
+            MateSearchText = mateSearch.ForcedMate is { } mate
+                ? $"Forced mate in {mate.MovesToMate} · {FormatMove(mate.FirstMove)}"
+                : mateSearch.SearchCompleted
+                    ? "No forced mate found within 3 moves."
+                    : "Mate search limit reached; no conclusion.";
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or ArgumentException)
+        {
+            if (ReferenceEquals(_analysisCancellation, cancellation))
+            {
+                BestMovesText = "Candidate move analysis failed.";
+                MateSearchText = $"Mate search failed: {exception.Message}";
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_analysisCancellation, cancellation))
+                _analysisCancellation = null;
+            cancellation.Dispose();
+        }
+    }
+
+    private void CancelPositionAnalysis()
+    {
+        _analysisCancellation?.Cancel();
+        _analysisCancellation = null;
+    }
+
+    private static string FormatEvaluation(float centipawns) =>
+        (centipawns >= 0 ? "+" : "") +
+        (centipawns / 100f).ToString("0.00", CultureInfo.InvariantCulture);
 
     private void UpdatePositionDetails()
     {
