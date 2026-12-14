@@ -92,7 +92,7 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                         <Ellipse Width="7" Height="7" Fill="#81B64C" />
-                        <TextBlock Text="OFFLINE" FontSize="10" FontWeight="Bold" Foreground="#A7ADB5" />
+                        <TextBlock Text="ONLINE OPTIONAL" FontSize="10" FontWeight="Bold" Foreground="#A7ADB5" />
                     </StackPanel>
                 </Grid>
             </Border>
@@ -126,7 +126,7 @@
                         </Grid>
 
                         <Border Classes="panel" Padding="14">
-                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12"
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12"
                                   RowSpacing="9">
                                 <StackPanel>
                                     <TextBlock Text="Play against the bot" FontSize="14" FontWeight="SemiBold" />
@@ -151,51 +151,90 @@
                                         IsVisible="{Binding IsGameMode}">
                                     <TextBlock Text="Stop game" />
                                 </Button>
+                                <TextBlock Grid.Row="2" Text="{Binding PremoveStatus}" FontSize="10"
+                                           Foreground="#A7ADB5" TextWrapping="Wrap"
+                                           IsVisible="{Binding IsGameMode}" />
+                                <Button Grid.Row="2" Grid.Column="1" Classes="control-button"
+                                        Command="{Binding CancelPremoveCommand}" IsVisible="{Binding IsPremoveQueued}">
+                                    <TextBlock Text="Clear premove" />
+                                </Button>
                             </Grid>
                         </Border>
 
                         <Border Classes="panel" Padding="14" HorizontalAlignment="Center">
                             <Viewbox Stretch="Uniform" MaxWidth="610" MaxHeight="610">
-                                <Border Width="596" Height="596" Padding="5" Background="#17191C"
-                                        BorderBrush="#111315" BorderThickness="5" CornerRadius="3">
-                                    <ItemsControl Width="576" Height="576" ItemsSource="{Binding BoardSquares}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <UniformGrid Width="576" Height="576" Rows="8" Columns="8" />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:BoardSquareViewModel">
-                                                <Border Width="72" Height="72" Background="{Binding SquareBrush}"
-                                                        ClipToBounds="True">
-                                                    <Button Width="72" Height="72" Padding="0"
-                                                            HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                                                            Background="Transparent" BorderThickness="0"
-                                                            Command="{Binding SelectCommand}"
-                                                            CommandParameter="{Binding}" ToolTip.Tip="{Binding Name}"
-                                                            IsTabStop="False">
-                                                        <Grid Width="72" Height="72">
-                                                            <Ellipse Width="16" Height="16" Fill="#50171B16"
-                                                                     HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                     IsVisible="{Binding IsLegalDestination}" />
-                                                            <TextBlock Text="{Binding PieceSymbol}" FontSize="47"
-                                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                       Foreground="{Binding PieceBrush}" />
-                                                            <TextBlock Text="{Binding FileCoordinate}" FontSize="10"
-                                                                       FontWeight="Bold" Foreground="{Binding CoordinateBrush}"
-                                                                       HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                                                       Margin="0,0,4,2" />
-                                                            <TextBlock Text="{Binding RankCoordinate}" FontSize="10"
-                                                                       FontWeight="Bold" Foreground="{Binding CoordinateBrush}"
-                                                                       HorizontalAlignment="Left" VerticalAlignment="Top"
-                                                                       Margin="4,2,0,0" />
-                                                        </Grid>
-                                                    </Button>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </Border>
+                                <Grid ColumnDefinitions="18,596" ColumnSpacing="10">
+                                    <StackPanel Grid.Column="0" Spacing="6" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding EvaluationText}" FontSize="9" FontWeight="Bold"
+                                                   HorizontalAlignment="Center" />
+                                        <ProgressBar Orientation="Vertical" Width="14" Height="576"
+                                                     Minimum="0" Maximum="100" Value="{Binding EvaluationBarValue}"
+                                                     Foreground="#EEEED2" Background="#30353B" />
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Width="596" Height="596" Padding="5"
+                                            Background="#17191C" BorderBrush="#111315" BorderThickness="5"
+                                            CornerRadius="3">
+                                        <Grid x:Name="BoardInputSurface" Width="576" Height="576">
+                                            <ItemsControl Width="576" Height="576" ItemsSource="{Binding BoardSquares}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <UniformGrid Width="576" Height="576" Rows="8" Columns="8" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:BoardSquareViewModel">
+                                                        <Border Width="72" Height="72" Background="{Binding SquareBrush}"
+                                                                ClipToBounds="True">
+                                                            <Button Width="72" Height="72" Padding="0"
+                                                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                                    Background="Transparent" BorderThickness="0"
+                                                                    Classes="chess-square"
+                                                                    Command="{Binding SelectCommand}"
+                                                                    CommandParameter="{Binding}" ToolTip.Tip="{Binding Name}"
+                                                                    IsTabStop="False">
+                                                                <Grid Width="72" Height="72">
+                                                                    <Ellipse Width="17" Height="17" Fill="#55171B16"
+                                                                             HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                             IsVisible="{Binding IsLegalDestination}" />
+                                                                    <Image Source="{Binding PieceImage}" Width="62" Height="62"
+                                                                           Stretch="Uniform" HorizontalAlignment="Center"
+                                                                           VerticalAlignment="Center" />
+                                                                    <TextBlock Text="{Binding FileCoordinate}" FontSize="10"
+                                                                               FontWeight="Bold" Foreground="{Binding CoordinateBrush}"
+                                                                               HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                                               Margin="0,0,4,2" />
+                                                                    <TextBlock Text="{Binding RankCoordinate}" FontSize="10"
+                                                                               FontWeight="Bold" Foreground="{Binding CoordinateBrush}"
+                                                                               HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                                               Margin="4,2,0,0" />
+                                                                </Grid>
+                                                            </Button>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <ItemsControl ItemsSource="{Binding BoardArrows}" IsHitTestVisible="False">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <Canvas Width="576" Height="576" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:BoardArrowViewModel">
+                                                        <Path Data="{Binding ArrowGeometry}" Stroke="#CC55C94A"
+                                                              StrokeThickness="9" StrokeLineCap="Round"
+                                                              Fill="#CC55C94A" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <Canvas x:Name="DragPreviewCanvas" Width="576" Height="576"
+                                                    IsHitTestVisible="False">
+                                                <Image x:Name="DragPiecePreview" Width="58" Height="58"
+                                                       IsVisible="False" />
+                                            </Canvas>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
                             </Viewbox>
                         </Border>
 
@@ -219,9 +258,15 @@
                                     IsEnabled="{Binding CanNavigateForward}" ToolTip.Tip="Last move">
                                 <TextBlock Text="▶|" />
                             </Button>
+                            <Button Classes="control-button" Command="{Binding ToggleMoveEditingCommand}"
+                                    IsEnabled="{Binding CanToggleMoveEditing}" ToolTip.Tip="Allow new moves from an earlier position">
+                                <TextBlock Text="{Binding MoveEditToggleText}" />
+                            </Button>
                         </StackPanel>
                         <TextBlock Text="{Binding MoveHistoryStatus}" FontSize="10" Foreground="#747D87"
                                    HorizontalAlignment="Center" />
+                        <TextBlock Text="Use ← and → to step through the move list."
+                                   FontSize="9" Foreground="#747D87" HorizontalAlignment="Center" />
 
                         <Border Classes="panel" Padding="16">
                             <StackPanel Spacing="11">
@@ -299,6 +344,53 @@
                                                TextWrapping="Wrap" />
                                     <TextBlock Text="Searches up to 3 moves ahead; a search limit may prevent a conclusion."
                                                FontSize="9" Foreground="#89919A" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="panel" Padding="15">
+                                <StackPanel Spacing="9">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="Stockfish · online" FontSize="14" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Classes="accent-button" Padding="10,6"
+                                                Command="{Binding AnalyzeWithStockfishCommand}">
+                                            <TextBlock Text="Analyze" FontSize="10" />
+                                        </Button>
+                                    </Grid>
+                                    <TextBlock Text="{Binding StockfishStatus}" FontSize="10"
+                                               Foreground="#A7ADB5" TextWrapping="Wrap" />
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="Evaluation · White POV" FontSize="10" Foreground="#A7ADB5" />
+                                        <TextBlock Grid.Column="1" Text="{Binding StockfishEvaluation}"
+                                                   FontSize="11" FontWeight="SemiBold" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="Best move" FontSize="10" Foreground="#A7ADB5" />
+                                        <TextBlock Grid.Column="1" Text="{Binding StockfishBestMove}"
+                                                   FontSize="11" FontFamily="Consolas" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding StockfishContinuation}" FontSize="10"
+                                               FontFamily="Consolas" Foreground="#A7ADB5"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="This sends the current FEN to the public stockfish.online API."
+                                               FontSize="9" Foreground="#89919A" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="panel" Padding="15">
+                                <StackPanel Spacing="9">
+                                    <TextBlock Text="Opening book" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding OpeningName}" FontSize="11"
+                                               TextWrapping="Wrap" />
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                        <TextBlock Text="Dataset next moves" FontSize="10" Foreground="#A7ADB5" />
+                                        <TextBlock Grid.Column="1" Text="{Binding OpeningNextMoves}"
+                                                   FontSize="10" FontFamily="Consolas" TextWrapping="Wrap" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding OpeningBookStatus}" FontSize="9"
+                                               Foreground="#89919A" TextWrapping="Wrap" />
+                                    <TextBlock Text="Lichess chess-openings dataset · CC0 1.0"
+                                               FontSize="9" Foreground="#89919A" />
                                 </StackPanel>
                             </Border>
 
@@ -598,7 +690,7 @@
                 <StackPanel MaxWidth="860" Margin="32" Spacing="18">
                     <StackPanel Spacing="5">
                         <TextBlock Text="Settings" FontSize="24" FontWeight="Bold" />
-                        <TextBlock Text="ChessEval runs locally and does not require network access."
+                        <TextBlock Text="The local model works offline; Stockfish requests are sent only when you press Analyze."
                                    FontSize="12" Foreground="#A7ADB5" />
                     </StackPanel>
                     <Border Classes="panel" Padding="20">

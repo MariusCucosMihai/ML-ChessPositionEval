@@ -37,6 +37,18 @@
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="12,9" />
         </Style>
+        <Style Selector="Button.chess-square">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="Button.chess-square:pointerover">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.chess-square:pressed">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
         <Style Selector="Button.accent-button">
             <Setter Property="Background" Value="#81B64C" />
             <Setter Property="Foreground" Value="#121710" />

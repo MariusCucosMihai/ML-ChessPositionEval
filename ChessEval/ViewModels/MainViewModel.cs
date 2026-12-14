@@ -1,11 +1,15 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Net.Http.Json;
+using System.Text.Json.Serialization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
+using Avalonia.Platform;
 using Avalonia.Input.Platform;
 using Avalonia.Media;
+using Avalonia.Svg;
 using ChessEval.Core;
 using ChessEval.ML;
 using ChessEval.Training;
@@ -18,14 +22,27 @@ public partial class MainViewModel : ViewModelBase
 {
     private const string InitialFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     private const long DatasetSampleLimit = 100_000;
+    private const int StockfishDepth = 12;
+    private static readonly HttpClient StockfishClient = new() { Timeout = TimeSpan.FromSeconds(20) };
+    private static readonly string[] OpeningAssetUris =
+    [
+        "avares://ChessEval/Assets/Openings/a.tsv",
+        "avares://ChessEval/Assets/Openings/b.tsv",
+        "avares://ChessEval/Assets/Openings/c.tsv",
+        "avares://ChessEval/Assets/Openings/d.tsv",
+        "avares://ChessEval/Assets/Openings/e.tsv"
+    ];
     private ChessPosition _position = FenParser.Parse(InitialFen);
+    private ChessOpeningBook? _openingBook;
     private PositionEvaluator? _evaluator;
     private CancellationTokenSource? _analysisCancellation;
     private CancellationTokenSource? _botMoveCancellation;
     private CancellationTokenSource? _datasetCancellation;
+    private CancellationTokenSource? _stockfishCancellation;
     private PieceColor _humanColor = PieceColor.White;
     private readonly List<ChessPosition> _positions = [];
     private readonly List<ChessMove> _playedMoves = [];
+    private ChessMove? _queuedPremove;
     private bool _boardFlipped;
     private bool _gameFinished;
     private int _currentPly;
@@ -33,6 +50,7 @@ public partial class MainViewModel : ViewModelBase
     private IReadOnlyList<ChessMove> _selectedMoves = [];
 
     public ObservableCollection<BoardSquareViewModel> BoardSquares { get; } = [];
+    public ObservableCollection<BoardArrowViewModel> BoardArrows { get; } = [];
     public ObservableCollection<EvaluationHistoryEntry> EvaluationHistory { get; } = [];
 
     [ObservableProperty]
@@ -59,6 +77,18 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] private string _evaluationDetail = "No model loaded";
     [ObservableProperty] private string _bestMovesText = "Load a model to analyze candidate moves.";
     [ObservableProperty] private string _mateSearchText = "Forced-mate search is unavailable.";
+    [ObservableProperty] private string _stockfishStatus = "Stockfish analysis has not been requested.";
+    [ObservableProperty] private string _stockfishEvaluation = "—";
+    [ObservableProperty] private string _stockfishBestMove = "—";
+    [ObservableProperty] private string _stockfishContinuation = "Select Analyze to send this FEN to stockfish.online.";
+    [ObservableProperty] private string _openingBookStatus = "Loading opening dataset…";
+    [ObservableProperty] private string _openingName = "Loading opening dataset…";
+    [ObservableProperty] private string _openingNextMoves = "";
+    [ObservableProperty] private string _premoveStatus = "Premove is available while waiting for the bot.";
+    [ObservableProperty] private bool _isPremoveQueued;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MoveEditToggleText))]
+    private bool _allowMoveChanges;
     [ObservableProperty] private bool _isGameMode;
     [ObservableProperty] private bool _isBotThinking;
     [ObservableProperty] private string _gameStatus = "Choose a side to start a game.";
@@ -109,7 +139,9 @@ public partial class MainViewModel : ViewModelBase
     public bool HasLoadedModel => _evaluator is not null;
     public bool CanStartGame => _evaluator is not null && !IsGameMode;
     public bool CanStopGame => IsGameMode;
+    public bool CanToggleMoveEditing => !IsGameMode;
     public bool IsNotGameMode => !IsGameMode;
+    public string MoveEditToggleText => AllowMoveChanges ? "Branch editing on" : "Branch editing off";
     public bool HasDatasetPath => !string.IsNullOrWhiteSpace(DatasetPath);
     public bool CanInspectDataset => HasDatasetPath && !IsInspectingDataset;
     public bool HasEvaluationHistory => EvaluationHistory.Count > 0;
@@ -127,6 +159,7 @@ public partial class MainViewModel : ViewModelBase
         _positions.Add(_position);
         UpdatePositionDetails();
         RebuildBoard();
+        _ = LoadOpeningBookAsync();
     }
 
     [RelayCommand]
@@ -196,9 +229,22 @@ public partial class MainViewModel : ViewModelBase
     private void LastMove() => NavigateToPly(_playedMoves.Count);
 
     [RelayCommand]
+    private void ToggleMoveEditing() => AllowMoveChanges = !AllowMoveChanges;
+
+    [RelayCommand]
+    private void CancelPremove()
+    {
+        _queuedPremove = null;
+        IsPremoveQueued = false;
+        PremoveStatus = "Premove cleared.";
+        RebuildBoard();
+    }
+
+    [RelayCommand]
     private void FlipBoard()
     {
         _boardFlipped = !_boardFlipped;
+        RefreshBoardArrows();
         RebuildBoard();
     }
 
@@ -212,9 +258,10 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        if (IsGameMode && (_position.SideToMove != _humanColor || IsBotThinking))
+        var isPremove = IsGameMode && _position.SideToMove != _humanColor;
+        if (!IsGameMode && _currentPly < _playedMoves.Count && !AllowMoveChanges)
         {
-            SelectedSquareMessage = IsBotThinking ? "The bot is thinking…" : "Wait for the bot to move.";
+            SelectedSquareMessage = "Enable branch editing to change moves from this earlier position.";
             return;
         }
 
@@ -223,29 +270,78 @@ public partial class MainViewModel : ViewModelBase
             var selectedMove = _selectedMoves.FirstOrDefault(move => move.To == square.Square);
             if (_selectedMoves.Any(move => move.To == square.Square))
             {
+                if (isPremove)
+                {
+                    _queuedPremove = selectedMove.Promotion is null && IsPromotionMove(selectedMove)
+                        ? selectedMove with { Promotion = PieceType.Queen }
+                        : selectedMove;
+                    IsPremoveQueued = true;
+                    PremoveStatus = $"Premove queued · {FormatMove(_queuedPremove.Value)}";
+                    SelectedSquareMessage = "Premove queued. It will only play if legal after the bot moves.";
+                    _selectedFrom = null;
+                    _selectedMoves = [];
+                    RebuildBoard();
+                    return;
+                }
+
+                if (selectedMove.Promotion is null && IsPromotionMove(selectedMove))
+                    selectedMove = selectedMove with { Promotion = PieceType.Queen };
                 PlayMove(selectedMove);
                 return;
             }
         }
 
         var piece = _position.GetPieceAt(square.Square);
-        if (piece?.Color == _position.SideToMove)
+        var selectableColor = isPremove ? _humanColor : _position.SideToMove;
+        if (piece?.Color == selectableColor)
         {
             _selectedFrom = square.Square;
-            _selectedMoves = _position.GetLegalMoves(square.Square);
+            var selectionPosition = isPremove ? CreatePremovePosition() : _position;
+            _selectedMoves = selectionPosition.GetLegalMoves(square.Square);
             SelectedSquareMessage = _selectedMoves.Count == 0
                 ? $"{piece.Color} {piece.Type} on {square.Name} has no legal moves."
-                : $"{piece.Color} {piece.Type} on {square.Name} · {_selectedMoves.Count} legal destinations highlighted.";
+                : isPremove
+                    ? $"Choose a premove destination for {piece.Type} on {square.Name}."
+                    : $"{piece.Color} {piece.Type} on {square.Name} · {_selectedMoves.Count} legal destinations highlighted.";
             RebuildBoard();
             return;
         }
 
         _selectedFrom = null;
         _selectedMoves = [];
-        SelectedSquareMessage = piece is null
-            ? "Choose one of your pieces to see its legal destinations."
-            : $"It is {_position.SideToMove}'s turn. Choose one of your pieces.";
+        SelectedSquareMessage = isPremove
+            ? "Choose one of your pieces to queue a premove."
+            : piece is null
+                ? "Choose one of your pieces to see its legal destinations."
+                : $"It is {_position.SideToMove}'s turn. Choose one of your pieces.";
         RebuildBoard();
+    }
+
+    public void MoveFromDrag(int fromSquare, int toSquare)
+    {
+        var from = BoardSquares.FirstOrDefault(square => square.Square == fromSquare);
+        var to = BoardSquares.FirstOrDefault(square => square.Square == toSquare);
+        if (from is null || to is null)
+            return;
+
+        SelectSquareCommand.Execute(from);
+        SelectSquareCommand.Execute(to);
+    }
+
+    public void ToggleArrow(int fromSquare, int toSquare)
+    {
+        if (fromSquare == toSquare)
+            return;
+
+        var existing = BoardArrows.FirstOrDefault(arrow =>
+            arrow.FromSquare == fromSquare && arrow.ToSquare == toSquare);
+        if (existing is not null)
+        {
+            BoardArrows.Remove(existing);
+            return;
+        }
+
+        BoardArrows.Add(new BoardArrowViewModel(fromSquare, toSquare, _boardFlipped));
     }
 
     [RelayCommand]
@@ -261,6 +357,135 @@ public partial class MainViewModel : ViewModelBase
 
         await clipboard.SetTextAsync(CurrentFen);
         PositionMessage = "FEN copied to clipboard.";
+    }
+
+    [RelayCommand]
+    private async Task AnalyzeWithStockfishAsync()
+    {
+        CancelStockfishAnalysis();
+        var cancellation = new CancellationTokenSource();
+        _stockfishCancellation = cancellation;
+        var fen = CurrentFen;
+        StockfishStatus = "Sending this FEN to stockfish.online…";
+        StockfishEvaluation = "Analyzing…";
+        StockfishBestMove = "Analyzing…";
+        StockfishContinuation = "The public API receives the current board position.";
+
+        try
+        {
+            var uri = new Uri(
+                "https://stockfish.online/api/s/v2.php?fen=" +
+                Uri.EscapeDataString(fen) + $"&depth={StockfishDepth}");
+            var response = await StockfishClient.GetFromJsonAsync<StockfishResponse>(
+                uri, cancellation.Token);
+            if (!ReferenceEquals(_stockfishCancellation, cancellation))
+                return;
+            if (response is not { Success: true })
+            {
+                StockfishStatus = "Stockfish API returned an unsuccessful response.";
+                StockfishEvaluation = "—";
+                StockfishBestMove = "—";
+                StockfishContinuation = "Try again later.";
+                return;
+            }
+
+            StockfishEvaluation = response.Mate is int mate
+                ? $"Mate in {mate}"
+                : response.Evaluation is double evaluation && double.IsFinite(evaluation)
+                    ? (evaluation >= 0 ? "+" : "") + evaluation.ToString("0.00", CultureInfo.InvariantCulture)
+                    : "No score returned";
+            var moveTokens = response.BestMove?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
+            var bestMoveIndex = Array.IndexOf(moveTokens, "bestmove");
+            StockfishBestMove = bestMoveIndex >= 0 && bestMoveIndex + 1 < moveTokens.Length
+                ? moveTokens[bestMoveIndex + 1]
+                : "No legal move";
+            StockfishContinuation = string.IsNullOrWhiteSpace(response.Continuation)
+                ? "No continuation returned."
+                : response.Continuation;
+            StockfishStatus = "Stockfish result · API evaluation is in pawns, White perspective.";
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            if (ReferenceEquals(_stockfishCancellation, cancellation))
+            {
+                StockfishStatus = $"Stockfish request failed: {exception.Message}";
+                StockfishEvaluation = "—";
+                StockfishBestMove = "—";
+                StockfishContinuation = "Check your connection or try again later.";
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_stockfishCancellation, cancellation))
+                _stockfishCancellation = null;
+            cancellation.Dispose();
+        }
+    }
+
+    private async Task LoadOpeningBookAsync()
+    {
+        try
+        {
+            var book = await Task.Run(() =>
+            {
+                var rows = new List<string>();
+                foreach (var uri in OpeningAssetUris)
+                {
+                    using var stream = AssetLoader.Open(new Uri(uri));
+                    using var reader = new StreamReader(stream);
+                    while (reader.ReadLine() is { } line)
+                        rows.Add(line);
+                }
+
+                return new ChessOpeningBook(rows);
+            });
+
+            _openingBook = book;
+            OpeningBookStatus = $"Lichess dataset · {book.OpeningCount:N0} named openings" +
+                                (book.InvalidLineCount == 0 ? "" : $" · {book.InvalidLineCount} skipped lines");
+            UpdateOpeningDetails();
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UriFormatException)
+        {
+            OpeningBookStatus = $"Could not load opening dataset: {exception.Message}";
+            OpeningName = "Opening lookup unavailable";
+            OpeningNextMoves = "";
+        }
+    }
+
+    private void UpdateOpeningDetails()
+    {
+        if (_openingBook is null)
+            return;
+
+        var matches = _openingBook.Find(_position);
+        var exactNames = matches.Where(match => match.NextMove is null).ToArray();
+        OpeningName = matches.Count == 0
+            ? "No named opening in this dataset."
+            : exactNames.Length == 0
+                ? "Opening not identified yet."
+                : string.Join(Environment.NewLine, exactNames.Take(5)
+                    .Select(match => $"{match.Eco} · {match.Name}"));
+        OpeningNextMoves = string.Join(" · ", matches
+            .Where(match => match.NextMove is not null)
+            .GroupBy(match => match.NextMove!.Value)
+            .OrderByDescending(group => group.Count())
+            .ThenBy(group => FormatMove(group.Key), StringComparer.Ordinal)
+            .Select(group => FormatMove(group.Key))
+            .Take(5));
+    }
+
+    private void CancelStockfishAnalysis()
+    {
+        _stockfishCancellation?.Cancel();
+        _stockfishCancellation = null;
+        StockfishStatus = "Stockfish analysis has not been requested for this position.";
+        StockfishEvaluation = "—";
+        StockfishBestMove = "—";
+        StockfishContinuation = "Select Analyze to send this FEN to stockfish.online.";
     }
 
     [RelayCommand]
@@ -444,6 +669,8 @@ public partial class MainViewModel : ViewModelBase
     private void EvaluatePosition()
     {
         CancelPositionAnalysis();
+        CancelStockfishAnalysis();
+        UpdateOpeningDetails();
         if (_evaluator is null)
         {
             EvaluationText = "—";
@@ -503,7 +730,9 @@ public partial class MainViewModel : ViewModelBase
         IsGameMode = true;
         OnPropertyChanged(nameof(CanStartGame));
         OnPropertyChanged(nameof(CanStopGame));
+        OnPropertyChanged(nameof(CanToggleMoveEditing));
         OnPropertyChanged(nameof(IsNotGameMode));
+        AllowMoveChanges = false;
         CurrentFen = InitialFen;
         _position = FenParser.Parse(InitialFen);
         ResetMoveHistory(_position);
@@ -521,11 +750,15 @@ public partial class MainViewModel : ViewModelBase
     {
         if (!IsGameMode && _botMoveCancellation is null) return;
         CancelBotMove();
+        _queuedPremove = null;
+        IsPremoveQueued = false;
+        PremoveStatus = "Premove is available while waiting for the bot.";
         _gameFinished = false;
         IsGameMode = false;
         GameStatus = "Game stopped.";
         OnPropertyChanged(nameof(CanStartGame));
         OnPropertyChanged(nameof(CanStopGame));
+        OnPropertyChanged(nameof(CanToggleMoveEditing));
         OnPropertyChanged(nameof(IsNotGameMode));
         UpdateMoveNavigationState();
         RebuildBoard();
@@ -733,6 +966,29 @@ public partial class MainViewModel : ViewModelBase
         MaterialBalance = $"White {(difference >= 0 ? "+" : "")}{difference:0.00}";
     }
 
+    private ChessPosition CreatePremovePosition()
+    {
+        var fields = ToFen(_position).Split(' ');
+        fields[1] = _humanColor == PieceColor.White ? "w" : "b";
+        fields[3] = "-";
+        return FenParser.Parse(string.Join(' ', fields));
+    }
+
+    private bool IsPromotionMove(ChessMove move)
+    {
+        var piece = _position.GetPieceAt(move.From);
+        return piece?.Type == PieceType.Pawn &&
+               move.To / 8 == (piece.Color == PieceColor.White ? 7 : 0);
+    }
+
+    private void RefreshBoardArrows()
+    {
+        var arrows = BoardArrows.Select(arrow => (arrow.FromSquare, arrow.ToSquare)).ToArray();
+        BoardArrows.Clear();
+        foreach (var (from, to) in arrows)
+            BoardArrows.Add(new BoardArrowViewModel(from, to, _boardFlipped));
+    }
+
     private void RebuildBoard()
     {
         BoardSquares.Clear();
@@ -753,7 +1009,8 @@ public partial class MainViewModel : ViewModelBase
                     SelectSquareCommand,
                     _selectedFrom == square,
                     _selectedMoves.Any(move => move.To == square),
-                    IsLastMoveSquare(square)));
+                    IsLastMoveSquare(square),
+                    _queuedPremove is { } premove && (premove.From == square || premove.To == square)));
             }
         }
     }
@@ -775,6 +1032,7 @@ public partial class MainViewModel : ViewModelBase
             _selectedFrom = null;
             _selectedMoves = [];
             CurrentFen = ToFen(_position);
+            BoardArrows.Clear();
             var movesAvailable = Enumerable.Range(0, 64)
                 .Any(from => _position.GetLegalMoves(from).Count > 0);
             SelectedSquareMessage = movesAvailable
@@ -788,6 +1046,29 @@ public partial class MainViewModel : ViewModelBase
             if (IsGameMode)
             {
                 UpdateGameStatus();
+                if (_gameFinished)
+                {
+                    _queuedPremove = null;
+                    IsPremoveQueued = false;
+                    return;
+                }
+
+                if (_position.SideToMove == _humanColor && _queuedPremove is ChessMove premove)
+                {
+                    _queuedPremove = null;
+                    IsPremoveQueued = false;
+                    if (_position.GetLegalMoves(premove.From).Contains(premove))
+                    {
+                        PremoveStatus = "Premove played.";
+                        PlayMove(premove);
+                        return;
+                    }
+
+                    PremoveStatus = "Premove cancelled because it is no longer legal.";
+                    SelectedSquareMessage = PremoveStatus;
+                    RebuildBoard();
+                }
+
                 if (!_gameFinished && _position.SideToMove != _humanColor)
                     ScheduleBotMove();
             }
@@ -800,11 +1081,12 @@ public partial class MainViewModel : ViewModelBase
 
     private void NavigateToPly(int ply)
     {
-        if (ply < 0 || ply > _playedMoves.Count) return;
+        if (IsGameMode || ply < 0 || ply > _playedMoves.Count) return;
         _currentPly = ply;
         _position = _positions[ply];
         _selectedFrom = null;
         _selectedMoves = [];
+        BoardArrows.Clear();
         CurrentFen = ToFen(_position);
         SelectedSquareMessage = "Position restored from move history.";
         PositionMessage = ply == 0 ? "Showing the initial position." : $"Showing move {ply}.";
@@ -822,6 +1104,9 @@ public partial class MainViewModel : ViewModelBase
         _currentPly = 0;
         _selectedFrom = null;
         _selectedMoves = [];
+        _queuedPremove = null;
+        IsPremoveQueued = false;
+        BoardArrows.Clear();
         UpdateMoveNavigationState();
     }
 
@@ -894,35 +1179,50 @@ public partial class MainViewModel : ViewModelBase
         return $"{board} {(position.SideToMove == PieceColor.White ? "w" : "b")} " +
                $"{(castling.Length == 0 ? "-" : castling)} {enPassant} {position.HalfmoveClock} {position.FullmoveNumber}";
     }
+
+    private sealed record StockfishResponse(
+        [property: JsonPropertyName("success")] bool Success,
+        [property: JsonPropertyName("evaluation")] double? Evaluation,
+        [property: JsonPropertyName("mate")] int? Mate,
+        [property: JsonPropertyName("bestmove")] string? BestMove,
+        [property: JsonPropertyName("continuation")] string? Continuation);
 }
 
 public partial class BoardSquareViewModel : ObservableObject
 {
-    private static readonly IBrush LightSquareBrush = Brush.Parse("#E5D9C5");
-    private static readonly IBrush DarkSquareBrush = Brush.Parse("#78915E");
-    private static readonly IBrush SelectedSquareBrush = Brush.Parse("#81B64C");
-    private static readonly IBrush LegalLightSquareBrush = Brush.Parse("#D9E7A8");
-    private static readonly IBrush LegalDarkSquareBrush = Brush.Parse("#A6C879");
-    private static readonly IBrush LastLightSquareBrush = Brush.Parse("#F0D77A");
-    private static readonly IBrush LastDarkSquareBrush = Brush.Parse("#A5A957");
+    private static readonly IBrush LightSquareBrush = Brush.Parse("#EEEED2");
+    private static readonly IBrush DarkSquareBrush = Brush.Parse("#769656");
+    private static readonly IBrush SelectedSquareBrush = Brush.Parse("#BACA44");
+    private static readonly IBrush LegalLightSquareBrush = Brush.Parse("#D7E5A0");
+    private static readonly IBrush LegalDarkSquareBrush = Brush.Parse("#A7C278");
+    private static readonly IBrush LastLightSquareBrush = Brush.Parse("#F6F669");
+    private static readonly IBrush LastDarkSquareBrush = Brush.Parse("#BACA44");
+    private static readonly IBrush PremoveSquareBrush = Brush.Parse("#D08A54");
+    private static readonly IReadOnlyDictionary<(PieceColor, PieceType), IImage> PieceImages =
+        Enum.GetValues<PieceColor>()
+            .SelectMany(color => Enum.GetValues<PieceType>().Select(type =>
+                new KeyValuePair<(PieceColor, PieceType), IImage>(
+                    (color, type), LoadPieceImage(color, type))))
+            .ToDictionary(pair => pair.Key, pair => pair.Value);
 
     public int Square { get; }
     public string Name { get; }
-    public string PieceSymbol { get; }
+    public IImage? PieceImage { get; }
     public string PieceColor { get; }
     public string FileCoordinate { get; }
     public string RankCoordinate { get; }
     public System.Windows.Input.ICommand SelectCommand { get; }
     public IBrush SquareBrush => IsSelected
         ? SelectedSquareBrush
+        : IsPremoveSquare ? PremoveSquareBrush
         : IsLastMove ? (IsLight ? LastLightSquareBrush : LastDarkSquareBrush)
         : IsLegalDestination ? (IsLight ? LegalLightSquareBrush : LegalDarkSquareBrush)
         : IsLight ? LightSquareBrush : DarkSquareBrush;
     public IBrush CoordinateBrush => IsLight ? Brush.Parse("#526343") : Brush.Parse("#E7EBDD");
-    public IBrush PieceBrush => PieceColor == "White" ? Brush.Parse("#F5F2E9") : Brush.Parse("#202327");
     public bool IsLight { get; }
     public bool IsLegalDestination { get; }
     public bool IsLastMove { get; }
+    public bool IsPremoveSquare { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SquareBrush))]
@@ -930,7 +1230,7 @@ public partial class BoardSquareViewModel : ObservableObject
 
     public BoardSquareViewModel(int square, string name, ChessPiece? piece, bool isLight,
         string fileCoordinate, string rankCoordinate, System.Windows.Input.ICommand selectCommand,
-        bool isSelected, bool isLegalDestination, bool isLastMove)
+        bool isSelected, bool isLegalDestination, bool isLastMove, bool isPremoveSquare)
     {
         Square = square;
         Name = name;
@@ -938,25 +1238,59 @@ public partial class BoardSquareViewModel : ObservableObject
         FileCoordinate = fileCoordinate;
         RankCoordinate = rankCoordinate;
         PieceColor = piece?.Color.ToString() ?? "";
+        PieceImage = piece is null ? null : PieceImages[(piece.Color, piece.Type)];
         SelectCommand = selectCommand;
         IsSelected = isSelected;
         IsLegalDestination = isLegalDestination;
         IsLastMove = isLastMove;
-        PieceSymbol = piece is null ? "" : (piece.Color, piece.Type) switch
+        IsPremoveSquare = isPremoveSquare;
+    }
+
+    private static IImage LoadPieceImage(PieceColor color, PieceType type)
+    {
+        var colorSuffix = color == ChessEval.Core.PieceColor.White ? "w" : "b";
+        var fileName = $"{type.ToString().ToLowerInvariant()}-{colorSuffix}.svg";
+        var source = SvgSource.Load(
+            $"avares://ChessEval/Assets/Pieces/{fileName}",
+            new Uri("avares://ChessEval/"));
+        return new SvgImage { Source = source };
+    }
+}
+
+public sealed class BoardArrowViewModel
+{
+    public int FromSquare { get; }
+    public int ToSquare { get; }
+    public Geometry ArrowGeometry { get; }
+
+    public BoardArrowViewModel(int fromSquare, int toSquare, bool boardFlipped)
+    {
+        FromSquare = fromSquare;
+        ToSquare = toSquare;
+        var fromFile = fromSquare % 8;
+        var fromRank = fromSquare / 8;
+        var toFile = toSquare % 8;
+        var toRank = toSquare / 8;
+        var startX = (boardFlipped ? 7 - fromFile : fromFile) * 72 + 36;
+        var startY = (boardFlipped ? fromRank : 7 - fromRank) * 72 + 36;
+        var endX = (boardFlipped ? 7 - toFile : toFile) * 72 + 36;
+        var endY = (boardFlipped ? toRank : 7 - toRank) * 72 + 36;
+        var distance = Math.Sqrt(Math.Pow(endX - startX, 2) + Math.Pow(endY - startY, 2));
+        if (distance == 0)
         {
-            (ChessEval.Core.PieceColor.White, PieceType.King) => "♔",
-            (ChessEval.Core.PieceColor.White, PieceType.Queen) => "♕",
-            (ChessEval.Core.PieceColor.White, PieceType.Rook) => "♖",
-            (ChessEval.Core.PieceColor.White, PieceType.Bishop) => "♗",
-            (ChessEval.Core.PieceColor.White, PieceType.Knight) => "♘",
-            (ChessEval.Core.PieceColor.White, PieceType.Pawn) => "♙",
-            (ChessEval.Core.PieceColor.Black, PieceType.King) => "♚",
-            (ChessEval.Core.PieceColor.Black, PieceType.Queen) => "♛",
-            (ChessEval.Core.PieceColor.Black, PieceType.Rook) => "♜",
-            (ChessEval.Core.PieceColor.Black, PieceType.Bishop) => "♝",
-            (ChessEval.Core.PieceColor.Black, PieceType.Knight) => "♞",
-            _ => "♟"
-        };
+            ArrowGeometry = Geometry.Parse("M 0,0");
+            return;
+        }
+
+        var unitX = (endX - startX) / distance;
+        var unitY = (endY - startY) / distance;
+        var baseX = endX - unitX * 21;
+        var baseY = endY - unitY * 21;
+        var wingX = -unitY * 11;
+        var wingY = unitX * 11;
+        ArrowGeometry = Geometry.Parse(
+            FormattableString.Invariant(
+                $"M {startX} {startY} L {baseX} {baseY} M {endX} {endY} L {baseX + wingX} {baseY + wingY} L {baseX - wingX} {baseY - wingY} Z"));
     }
 }
 
