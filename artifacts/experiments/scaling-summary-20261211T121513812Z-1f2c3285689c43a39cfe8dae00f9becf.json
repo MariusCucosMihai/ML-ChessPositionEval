@@ -1,0 +1,51 @@
+{
+  "DatasetFingerprint": "f30e0fca97055da6c5fef9c43a958ac7ac5094e9d61eafd0ba911a5421c79f9c",
+  "Seed": 42,
+  "TrainingRecords": 10214364,
+  "ValidationRecords": 1276760,
+  "FeatureSchemaVersion": 4,
+  "NumberOfIterations": 300,
+  "NumberOfLeaves": 31,
+  "MinimumExampleCountPerLeaf": 100,
+  "LearningRate": 0.05,
+  "FeatureFraction": 1,
+  "NumberOfThreads": 4,
+  "MemoryBudgetBytes": 13613062553,
+  "Outcomes": [
+    {
+      "RequestedTrainingRecords": 500000,
+      "ActualTrainingRecords": 500461,
+      "Status": "completed",
+      "Reason": null,
+      "ExperimentId": "v4-500461-20261211T120819873Z-340641f1a6a3452cb93ed7c3a7df200a"
+    },
+    {
+      "RequestedTrainingRecords": 1000000,
+      "ActualTrainingRecords": 1000126,
+      "Status": "completed",
+      "Reason": null,
+      "ExperimentId": "v4-1000126-20261211T120957187Z-2a70ff7d845e4a16b61f9d7f6f435ae3"
+    },
+    {
+      "RequestedTrainingRecords": 2000000,
+      "ActualTrainingRecords": 1999745,
+      "Status": "completed",
+      "Reason": null,
+      "ExperimentId": "v4-1999745-20261211T121205176Z-608ea4a5eafc411398364722300bc452"
+    },
+    {
+      "RequestedTrainingRecords": 4000000,
+      "ActualTrainingRecords": 3999329,
+      "Status": "skipped",
+      "Reason": "estimated peak working set exceeds safe memory budget",
+      "ExperimentId": null
+    },
+    {
+      "RequestedTrainingRecords": 10214364,
+      "ActualTrainingRecords": 10214364,
+      "Status": "skipped",
+      "Reason": "estimated peak working set exceeds safe memory budget",
+      "ExperimentId": null
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "ModelVersion": "1.1.0",
+  "FeatureSchemaVersion": 4,
+  "FeatureCount": 857,
+  "TrainingDatasetFingerprint": "f30e0fca97055da6c5fef9c43a958ac7ac5094e9d61eafd0ba911a5421c79f9c",
+  "TrainingConfiguration": {
+    "ExperimentName": "v4-4500000",
+    "ModelVersion": "1.1.0",
+    "FeatureSchemaVersion": 4,
+    "NumberOfIterations": 300,
+    "NumberOfLeaves": 31,
+    "MinimumExampleCountPerLeaf": 100,
+    "LearningRate": 0.05,
+    "FeatureFraction": 1,
+    "NumberOfThreads": 4,
+    "Seed": 42
+  },
+  "TrainingTimestampUtc": "2026-12-15T11:27:31.4818411+00:00",
+  "ModelFilename": "v4-4500000-20261215T112731452Z-fe3a5035c9d4426e92d380e44f44fd9f.zip",
+  "ModelSha256": "62a348736a78715abee62417203abcf987b47156e835bfb145e7dea7b093610e"
+}

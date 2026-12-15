@@ -1,0 +1,21 @@
+{
+  "ModelVersion": "1.2.0",
+  "FeatureSchemaVersion": 4,
+  "FeatureCount": 857,
+  "TrainingDatasetFingerprint": "deb1cc8dc0f8d83675369f25af41fabdebb59fd6db586c1f237c4cfd44bbb2e8",
+  "TrainingConfiguration": {
+    "ExperimentName": "combined-stockfish-games-tactics",
+    "ModelVersion": "1.2.0",
+    "FeatureSchemaVersion": 4,
+    "NumberOfIterations": 300,
+    "NumberOfLeaves": 31,
+    "MinimumExampleCountPerLeaf": 100,
+    "LearningRate": 0.05,
+    "FeatureFraction": 1,
+    "NumberOfThreads": 4,
+    "Seed": 42
+  },
+  "TrainingTimestampUtc": "2026-12-15T12:07:08.2153205+00:00",
+  "ModelFilename": "combined-stockfish-games-tactics-20261215T120708189Z-8fba925cd3bb418ab0babe3eaf7bf890.zip",
+  "ModelSha256": "0c770fb35443b348c8160183ba38a1c374097ab1c3d3a41243d004875e7042bb"
+}

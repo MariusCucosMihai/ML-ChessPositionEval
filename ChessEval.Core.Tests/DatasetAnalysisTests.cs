@@ -35,6 +35,8 @@ public class DatasetAnalysisTests
         Assert.True(DatasetReader.TryParseRow($"{fen},#+5", out var row));
         Assert.Equal(fen, row.Fen);
         Assert.Equal("#+5", row.Evaluation);
+        Assert.True(DatasetReader.TryParseRow($"{fen},-25,e2e4", out row));
+        Assert.Equal("-25", row.Evaluation);
         Assert.False(DatasetReader.TryParseRow("no comma", out _));
         Assert.False(DatasetReader.TryParseRow($"{fen},", out _));
     }

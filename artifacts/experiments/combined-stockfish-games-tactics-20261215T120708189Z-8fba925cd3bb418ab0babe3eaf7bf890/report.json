@@ -1,0 +1,61 @@
+{
+  "ExperimentId": "combined-stockfish-games-tactics-20261215T120708189Z-8fba925cd3bb418ab0babe3eaf7bf890",
+  "DatasetFingerprint": "deb1cc8dc0f8d83675369f25af41fabdebb59fd6db586c1f237c4cfd44bbb2e8",
+  "FeatureSchemaVersion": 4,
+  "FeatureCount": 857,
+  "Seed": 42,
+  "NumberOfIterations": 300,
+  "NumberOfLeaves": 31,
+  "MinimumExampleCountPerLeaf": 100,
+  "LearningRate": 0.05,
+  "FeatureFraction": 1,
+  "NumberOfThreads": 4,
+  "RequestedTrainingRecords": 500000,
+  "TrainingRecords": 499917,
+  "ValidationRecords": 1606731,
+  "TrainingDurationMilliseconds": 64617,
+  "PreprocessingDurationMilliseconds": 35237,
+  "PeakWorkingSetBytes": 376438784,
+  "ModelArchiveBytes": 162627,
+  "EstimatedAdditionalStorageBytes": 269484032,
+  "EstimatedPeakWorkingSetBytes": 965299781,
+  "RelativeMaeImprovementVsPreviousV4Percent": -27.501159690866295,
+  "RelativeRmseImprovementVsPreviousV4Percent": -9.373984107058817,
+  "ValidationMetrics": {
+    "ByAbsoluteCpRange": {
+      "|CP| \u003C 100": {
+        "Count": 623779,
+        "MeanAbsoluteError": 118.86753940499793,
+        "RootMeanSquaredError": 228.326540936615,
+        "RSquared": -20.850893189797972,
+        "MeanSignedError": 18.071057632205918
+      },
+      "100 \u003C= |CP| \u003C 500": {
+        "Count": 669149,
+        "MeanAbsoluteError": 219.04489626375184,
+        "RootMeanSquaredError": 307.84977000043676,
+        "RSquared": -0.2564612566517428,
+        "MeanSignedError": 6.8442231920603
+      },
+      "500 \u003C= |CP| \u003C 1000": {
+        "Count": 232241,
+        "MeanAbsoluteError": 547.5991629175927,
+        "RootMeanSquaredError": 620.6738527326188,
+        "RSquared": 0.20539323621255934,
+        "MeanSignedError": -18.21312311284598
+      },
+      "|CP| \u003E= 1000": {
+        "Count": 81562,
+        "MeanAbsoluteError": 2000.2966433527167,
+        "RootMeanSquaredError": 2673.7890712564163,
+        "RSquared": 0.3399787204928072,
+        "MeanSignedError": -156.0995744939193
+      }
+    },
+    "Count": 1606731,
+    "MeanAbsoluteError": 318.06439296483506,
+    "RootMeanSquaredError": 691.5935763057544,
+    "RSquared": 0.26921186563607247,
+    "MeanSignedError": -0.6905176138505942
+  }
+}

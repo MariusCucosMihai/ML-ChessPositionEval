@@ -11,7 +11,10 @@ public static class DatasetReader
         var comma = line.IndexOf(',');
         if (comma <= 0 || comma == line.Length - 1) return false;
         var fen = line[..comma].Trim();
-        var evaluation = line[(comma + 1)..].Trim();
+        var secondComma = line.IndexOf(',', comma + 1);
+        var evaluation = (secondComma < 0
+            ? line[(comma + 1)..]
+            : line[(comma + 1)..secondComma]).Trim();
         if (fen.Length == 0 || evaluation.Length == 0) return false;
         row = new DatasetRow(fen, evaluation);
         return true;
@@ -21,10 +24,12 @@ public static class DatasetReader
     {
         var reader = new StreamReader(path, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024 * 1024);
         var header = reader.ReadLine();
-        if (!string.Equals(header?.Trim(), "FEN,Evaluation", StringComparison.OrdinalIgnoreCase))
+        var normalizedHeader = header?.Trim();
+        if (!string.Equals(normalizedHeader, "FEN,Evaluation", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(normalizedHeader, "FEN,Evaluation,Move", StringComparison.OrdinalIgnoreCase))
         {
             reader.Dispose();
-            throw new FormatException("Intestazione CSV non valida: attese le colonne FEN,Evaluation.");
+            throw new FormatException("Invalid CSV header: expected FEN,Evaluation with an optional Move column.");
         }
         return reader;
     }

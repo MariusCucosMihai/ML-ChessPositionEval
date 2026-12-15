@@ -78,7 +78,7 @@ public sealed class ChessOpeningBook
         matches.Add(suggestion);
     }
 
-    private static IEnumerable<string> GetMoveTokens(string pgn)
+    internal static IEnumerable<string> GetMoveTokens(string pgn)
     {
         foreach (var rawToken in pgn.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
@@ -101,7 +101,7 @@ public sealed class ChessOpeningBook
         }
     }
 
-    private static ChessMove ParseSan(ChessPosition position, string san)
+    internal static ChessMove ParseSan(ChessPosition position, string san)
     {
         san = san.TrimEnd('!', '?', '+', '#');
         var homeRank = position.SideToMove == PieceColor.White ? 0 : 7;
@@ -185,7 +185,7 @@ public sealed class ChessOpeningBook
         return (int)pieceType >= 0;
     }
 
-    private static string GetPositionKey(ChessPosition position)
+    internal static string GetPositionKey(ChessPosition position)
     {
         Span<char> board = stackalloc char[64];
         for (var square = 0; square < board.Length; square++)

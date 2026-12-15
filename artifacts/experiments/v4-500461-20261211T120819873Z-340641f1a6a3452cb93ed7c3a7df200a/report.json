@@ -1,0 +1,60 @@
+{
+  "ExperimentId": "v4-500461-20261211T120819873Z-340641f1a6a3452cb93ed7c3a7df200a",
+  "DatasetFingerprint": "f30e0fca97055da6c5fef9c43a958ac7ac5094e9d61eafd0ba911a5421c79f9c",
+  "FeatureSchemaVersion": 4,
+  "FeatureCount": 857,
+  "Seed": 42,
+  "NumberOfIterations": 300,
+  "NumberOfLeaves": 31,
+  "MinimumExampleCountPerLeaf": 100,
+  "LearningRate": 0.05,
+  "FeatureFraction": 1,
+  "NumberOfThreads": 4,
+  "RequestedTrainingRecords": 500000,
+  "TrainingRecords": 500461,
+  "ValidationRecords": 1276760,
+  "TrainingDurationMilliseconds": 58520,
+  "PreprocessingDurationMilliseconds": 29152,
+  "PeakWorkingSetBytes": 383545344,
+  "ModelArchiveBytes": 163279,
+  "EstimatedPeakWorkingSetBytes": 4720854110,
+  "RelativeMaeImprovementVsPreviousV4Percent": -4.0508691858534975,
+  "RelativeRmseImprovementVsPreviousV4Percent": -4.067016498336242,
+  "ValidationMetrics": {
+    "ByAbsoluteCpRange": {
+      "|CP| \u003C 100": {
+        "Count": 596839,
+        "MeanAbsoluteError": 115.54455744505445,
+        "RootMeanSquaredError": 240.90447635766398,
+        "RSquared": -23.521968195487318,
+        "MeanSignedError": 23.125900823478847
+      },
+      "100 \u003C= |CP| \u003C 500": {
+        "Count": 503376,
+        "MeanAbsoluteError": 178.0399766929545,
+        "RootMeanSquaredError": 262.04524154920347,
+        "RSquared": -0.11382542386470429,
+        "MeanSignedError": 3.7240335823776407
+      },
+      "500 \u003C= |CP| \u003C 1000": {
+        "Count": 118115,
+        "MeanAbsoluteError": 438.138208163869,
+        "RootMeanSquaredError": 529.3293495137392,
+        "RSquared": 0.4393494186446125,
+        "MeanSignedError": -33.5589843713828
+      },
+      "|CP| \u003E= 1000": {
+        "Count": 58430,
+        "MeanAbsoluteError": 2072.040840912257,
+        "RootMeanSquaredError": 2776.8718741231005,
+        "RSquared": 0.39476601208457884,
+        "MeanSignedError": -194.74572522687154
+      }
+    },
+    "Count": 1276760,
+    "MeanAbsoluteError": 259.56529827103014,
+    "RootMeanSquaredError": 658.0365587222798,
+    "RSquared": 0.34277326868675195,
+    "MeanSignedError": 0.2617692331489335
+  }
+}

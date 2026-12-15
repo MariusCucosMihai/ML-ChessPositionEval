@@ -221,9 +221,9 @@
                                                 </ItemsControl.ItemsPanel>
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:BoardArrowViewModel">
-                                                        <Path Data="{Binding ArrowGeometry}" Stroke="#CC55C94A"
+                                                        <Path Data="{Binding ArrowGeometry}" Stroke="{Binding ArrowBrush}"
                                                               StrokeThickness="9" StrokeLineCap="Round"
-                                                              Fill="#CC55C94A" />
+                                                              Fill="{Binding ArrowBrush}" />
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
@@ -372,7 +372,7 @@
                                     <TextBlock Text="{Binding StockfishContinuation}" FontSize="10"
                                                FontFamily="Consolas" Foreground="#A7ADB5"
                                                TextWrapping="Wrap" />
-                                    <TextBlock Text="This sends the current FEN to the public stockfish.online API."
+                                    <TextBlock Text="Stockfish is requested automatically after every played move; Analyze retries the current position."
                                                FontSize="9" Foreground="#89919A" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
@@ -389,7 +389,7 @@
                                     </Grid>
                                     <TextBlock Text="{Binding OpeningBookStatus}" FontSize="9"
                                                Foreground="#89919A" TextWrapping="Wrap" />
-                                    <TextBlock Text="Lichess chess-openings dataset · CC0 1.0"
+                                    <TextBlock Text="Lichess opening lines plus local game and Kaggle opening data"
                                                FontSize="9" Foreground="#89919A" />
                                 </StackPanel>
                             </Border>

@@ -34,6 +34,7 @@ public partial class MainViewModel : ViewModelBase
     ];
     private ChessPosition _position = FenParser.Parse(InitialFen);
     private ChessOpeningBook? _openingBook;
+    private ChessMovePolicy? _movePolicy;
     private PositionEvaluator? _evaluator;
     private CancellationTokenSource? _analysisCancellation;
     private CancellationTokenSource? _botMoveCancellation;
@@ -77,7 +78,7 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] private string _evaluationDetail = "No model loaded";
     [ObservableProperty] private string _bestMovesText = "Load a model to analyze candidate moves.";
     [ObservableProperty] private string _mateSearchText = "Forced-mate search is unavailable.";
-    [ObservableProperty] private string _stockfishStatus = "Stockfish analysis has not been requested.";
+    [ObservableProperty] private string _stockfishStatus = "Stockfish analysis runs automatically after a played move.";
     [ObservableProperty] private string _stockfishEvaluation = "—";
     [ObservableProperty] private string _stockfishBestMove = "—";
     [ObservableProperty] private string _stockfishContinuation = "Select Analyze to send this FEN to stockfish.online.";
@@ -334,6 +335,7 @@ public partial class MainViewModel : ViewModelBase
             return;
 
         var existing = BoardArrows.FirstOrDefault(arrow =>
+            !arrow.IsStockfish &&
             arrow.FromSquare == fromSquare && arrow.ToSquare == toSquare);
         if (existing is not null)
         {
@@ -341,7 +343,8 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        BoardArrows.Add(new BoardArrowViewModel(fromSquare, toSquare, _boardFlipped));
+        var isKnightMove = _position.GetPieceAt(fromSquare)?.Type == PieceType.Knight;
+        BoardArrows.Add(new BoardArrowViewModel(fromSquare, toSquare, _boardFlipped, isKnightMove: isKnightMove));
     }
 
     [RelayCommand]
@@ -362,10 +365,14 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private async Task AnalyzeWithStockfishAsync()
     {
+        await RunStockfishAnalysisAsync(CurrentFen);
+    }
+
+    private async Task RunStockfishAnalysisAsync(string fen)
+    {
         CancelStockfishAnalysis();
         var cancellation = new CancellationTokenSource();
         _stockfishCancellation = cancellation;
-        var fen = CurrentFen;
         StockfishStatus = "Sending this FEN to stockfish.online…";
         StockfishEvaluation = "Analyzing…";
         StockfishBestMove = "Analyzing…";
@@ -399,6 +406,18 @@ public partial class MainViewModel : ViewModelBase
             StockfishBestMove = bestMoveIndex >= 0 && bestMoveIndex + 1 < moveTokens.Length
                 ? moveTokens[bestMoveIndex + 1]
                 : "No legal move";
+            foreach (var arrow in BoardArrows.Where(arrow => arrow.IsStockfish).ToArray())
+                BoardArrows.Remove(arrow);
+            if (bestMoveIndex >= 0 &&
+                bestMoveIndex + 1 < moveTokens.Length &&
+                TryParseUciMove(moveTokens[bestMoveIndex + 1], out var fromSquare, out var toSquare) &&
+                CurrentFen == fen &&
+                _position.GetLegalMoves(fromSquare).Any(move => move.To == toSquare))
+            {
+                var isKnightMove = _position.GetPieceAt(fromSquare)?.Type == PieceType.Knight;
+                BoardArrows.Add(new BoardArrowViewModel(
+                    fromSquare, toSquare, _boardFlipped, isStockfish: true, isKnightMove: isKnightMove));
+            }
             StockfishContinuation = string.IsNullOrWhiteSpace(response.Continuation)
                 ? "No continuation returned."
                 : response.Continuation;
@@ -429,7 +448,7 @@ public partial class MainViewModel : ViewModelBase
     {
         try
         {
-            var book = await Task.Run(() =>
+            var loadedData = await Task.Run(() =>
             {
                 var rows = new List<string>();
                 foreach (var uri in OpeningAssetUris)
@@ -440,15 +459,39 @@ public partial class MainViewModel : ViewModelBase
                         rows.Add(line);
                 }
 
-                return new ChessOpeningBook(rows);
+                var openingCsv = FindRawDataFile("Openings", "openings.csv");
+                var invalidOpeningRows = 0;
+                var importedOpenings = openingCsv is null
+                    ? 0
+                    : AppendKaggleOpeningRows(openingCsv, rows, out invalidOpeningRows);
+                var book = new ChessOpeningBook(rows);
+                var policy = new ChessMovePolicy();
+                var gamesCsv = FindRawDataFile("GamesDataset", "games.csv");
+                var invalidGames = 0;
+                var loadedGames = gamesCsv is null ? 0 : LoadGamePolicy(gamesCsv, policy, out invalidGames);
+                var tacticCsv = FindRawDataFile("tactic_evals.csv");
+                var invalidTacticalRows = 0;
+                var tacticalMoves = tacticCsv is null ? 0 : LoadTacticalPolicy(tacticCsv, policy, out invalidTacticalRows);
+                var openingFenCsv = FindRawDataFile("Openings", "openings_fen7.csv");
+                var invalidOpeningFenRows = 0;
+                var openingMoves = openingFenCsv is null ? 0 : LoadOpeningFenPolicy(openingFenCsv, policy, out invalidOpeningFenRows);
+                return (Book: book, Policy: policy, ImportedOpenings: importedOpenings,
+                    LoadedGames: loadedGames, TacticalMoves: tacticalMoves, OpeningMoves: openingMoves,
+                    InvalidRawRows: invalidOpeningRows + invalidGames +
+                                    invalidTacticalRows + invalidOpeningFenRows);
             });
 
-            _openingBook = book;
-            OpeningBookStatus = $"Lichess dataset · {book.OpeningCount:N0} named openings" +
-                                (book.InvalidLineCount == 0 ? "" : $" · {book.InvalidLineCount} skipped lines");
+            _openingBook = loadedData.Book;
+            _movePolicy = loadedData.Policy;
+            OpeningBookStatus = $"Lichess · {loadedData.Book.OpeningCount:N0} named openings" +
+                                (loadedData.ImportedOpenings == 0 ? "" : $" · {loadedData.ImportedOpenings:N0} Kaggle lines") +
+                                $" · policy {loadedData.LoadedGames:N0} games / {loadedData.TacticalMoves:N0} tactical moves / " +
+                                $"{loadedData.OpeningMoves:N0} opening positions" +
+                                (loadedData.InvalidRawRows == 0 ? "" : $" · {loadedData.InvalidRawRows:N0} malformed rows skipped") +
+                                (loadedData.Book.InvalidLineCount == 0 ? "" : $" · {loadedData.Book.InvalidLineCount:N0} invalid lines");
             UpdateOpeningDetails();
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or UriFormatException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or UriFormatException or FormatException)
         {
             OpeningBookStatus = $"Could not load opening dataset: {exception.Message}";
             OpeningName = "Opening lookup unavailable";
@@ -469,19 +512,25 @@ public partial class MainViewModel : ViewModelBase
                 ? "Opening not identified yet."
                 : string.Join(Environment.NewLine, exactNames.Take(5)
                     .Select(match => $"{match.Eco} · {match.Name}"));
-        OpeningNextMoves = string.Join(" · ", matches
+        var policyMoves = _movePolicy?.Recommend(_position, 3) ?? [];
+        var learnedMoves = policyMoves.Select(recommendation =>
+            $"{FormatMove(recommendation.Move)} ({recommendation.SuccessRate:P0}, {recommendation.Observations:N0} samples)");
+        var openingMoves = matches
             .Where(match => match.NextMove is not null)
             .GroupBy(match => match.NextMove!.Value)
             .OrderByDescending(group => group.Count())
             .ThenBy(group => FormatMove(group.Key), StringComparer.Ordinal)
             .Select(group => FormatMove(group.Key))
-            .Take(5));
+            .Take(5);
+        OpeningNextMoves = string.Join(" · ", learnedMoves.Concat(openingMoves).Distinct(StringComparer.Ordinal).Take(5));
     }
 
     private void CancelStockfishAnalysis()
     {
         _stockfishCancellation?.Cancel();
         _stockfishCancellation = null;
+        foreach (var arrow in BoardArrows.Where(arrow => arrow.IsStockfish).ToArray())
+            BoardArrows.Remove(arrow);
         StockfishStatus = "Stockfish analysis has not been requested for this position.";
         StockfishEvaluation = "—";
         StockfishBestMove = "—";
@@ -676,7 +725,8 @@ public partial class MainViewModel : ViewModelBase
             EvaluationText = "—";
             EvaluationDetail = "No model loaded";
             EvaluationBarValue = 50;
-            BestMovesText = "Load a model to analyze candidate moves.";
+            BestMovesText = FormatPolicyRecommendations(_position) ??
+                            "Load a model to analyze candidate moves.";
             MateSearchText = "Load a model to start analysis.";
             return;
         }
@@ -833,7 +883,9 @@ public partial class MainViewModel : ViewModelBase
         try
         {
             var candidate = await Task.Run(
-                () => evaluator.GetBestMove(position, cancellation.Token), cancellation.Token);
+                () => _movePolicy?.Recommend(position, 1).FirstOrDefault() is { } recommendation
+                    ? new MoveCandidate(recommendation.Move, 0)
+                    : evaluator.GetBestMove(position, cancellation.Token), cancellation.Token);
             if (!ReferenceEquals(_botMoveCancellation, cancellation) ||
                 !ReferenceEquals(_evaluator, evaluator) || !ReferenceEquals(_position, position) ||
                 !IsGameMode)
@@ -903,6 +955,9 @@ public partial class MainViewModel : ViewModelBase
                 ? "No legal moves."
                 : string.Join(Environment.NewLine, analysis.BestMoves.Select((candidate, index) =>
                     $"{index + 1}. {FormatMove(candidate.Move)}  {FormatEvaluation(candidate.ScoreCentipawns)}"));
+            var policyRecommendations = FormatPolicyRecommendations(position);
+            if (policyRecommendations is not null)
+                BestMovesText += Environment.NewLine + "Game policy:" + Environment.NewLine + policyRecommendations;
 
             var mateSearch = analysis.MateSearch;
             MateSearchText = mateSearch.ForcedMate is { } mate
@@ -983,10 +1038,215 @@ public partial class MainViewModel : ViewModelBase
 
     private void RefreshBoardArrows()
     {
-        var arrows = BoardArrows.Select(arrow => (arrow.FromSquare, arrow.ToSquare)).ToArray();
+        var arrows = BoardArrows
+            .Select(arrow => (arrow.FromSquare, arrow.ToSquare, arrow.IsStockfish, arrow.IsKnightMove))
+            .ToArray();
         BoardArrows.Clear();
-        foreach (var (from, to) in arrows)
-            BoardArrows.Add(new BoardArrowViewModel(from, to, _boardFlipped));
+        foreach (var (from, to, isStockfish, isKnightMove) in arrows)
+            BoardArrows.Add(new BoardArrowViewModel(from, to, _boardFlipped, isStockfish, isKnightMove));
+    }
+
+    private string? FormatPolicyRecommendations(ChessPosition position)
+    {
+        var recommendations = _movePolicy?.Recommend(position, 3);
+        if (recommendations is null or { Count: 0 }) return null;
+        return string.Join(Environment.NewLine, recommendations.Select((recommendation, index) =>
+            $"{index + 1}. {FormatMove(recommendation.Move)}  {recommendation.SuccessRate:P0} " +
+            $"({recommendation.Observations:N0} samples)"));
+    }
+
+    private static string? FindRawDataFile(params string[] pathParts)
+    {
+        var roots = new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory };
+        foreach (var root in roots)
+        {
+            for (var directory = new DirectoryInfo(root); directory is not null; directory = directory.Parent)
+            {
+                var candidate = Path.Combine(directory.FullName, "data", "raw", Path.Combine(pathParts));
+                if (File.Exists(candidate)) return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private static int AppendKaggleOpeningRows(string path, ICollection<string> openingRows, out int invalidRows)
+    {
+        invalidRows = 0;
+        using var reader = File.OpenText(path);
+        var header = CsvRecordParser.ParseLine(reader.ReadLine() ?? "");
+        var openingIndex = FindColumn(header, "Opening");
+        var ecoIndex = FindColumn(header, "ECO");
+        var movesIndex = FindColumn(header, "Moves");
+        if (openingIndex < 0 || ecoIndex < 0 || movesIndex < 0)
+            throw new FormatException("Kaggle openings CSV must contain Opening, ECO, and Moves columns.");
+
+        var imported = 0;
+        while (reader.ReadLine() is { } line)
+        {
+            try
+            {
+                var fields = CsvRecordParser.ParseLine(line);
+                var maximumIndex = Math.Max(openingIndex, Math.Max(ecoIndex, movesIndex));
+                if (fields.Count <= maximumIndex ||
+                    string.IsNullOrWhiteSpace(fields[openingIndex]) ||
+                    string.IsNullOrWhiteSpace(fields[ecoIndex]) ||
+                    string.IsNullOrWhiteSpace(fields[movesIndex]))
+                {
+                    invalidRows++;
+                    continue;
+                }
+
+                openingRows.Add($"{fields[ecoIndex].Trim()}\t{fields[openingIndex].Trim()}\t{fields[movesIndex].Trim()}");
+                imported++;
+            }
+            catch (FormatException)
+            {
+                invalidRows++;
+            }
+        }
+
+        return imported;
+    }
+
+    private static int LoadGamePolicy(string path, ChessMovePolicy policy, out int invalidGames)
+    {
+        invalidGames = 0;
+        using var reader = File.OpenText(path);
+        var header = CsvRecordParser.ParseLine(reader.ReadLine() ?? "");
+        var movesIndex = FindColumn(header, "moves");
+        var winnerIndex = FindColumn(header, "winner");
+        if (movesIndex < 0 || winnerIndex < 0)
+            throw new FormatException("Games CSV must contain moves and winner columns.");
+
+        while (reader.ReadLine() is { } line)
+        {
+            try
+            {
+                var fields = CsvRecordParser.ParseLine(line);
+                if (fields.Count <= Math.Max(movesIndex, winnerIndex)) { invalidGames++; continue; }
+                var winner = fields[winnerIndex].Trim().ToLowerInvariant() switch
+                {
+                    "white" => PieceColor.White,
+                    "black" => PieceColor.Black,
+                    "draw" => (PieceColor?)null,
+                    _ => null
+                };
+                var knownResult = fields[winnerIndex].Trim().Equals("white", StringComparison.OrdinalIgnoreCase) ||
+                                  fields[winnerIndex].Trim().Equals("black", StringComparison.OrdinalIgnoreCase) ||
+                                  fields[winnerIndex].Trim().Equals("draw", StringComparison.OrdinalIgnoreCase);
+                if (!knownResult) continue;
+                policy.ObserveGame(fields[movesIndex], winner);
+            }
+            catch (Exception exception) when (exception is FormatException or ArgumentException or InvalidOperationException)
+            {
+                invalidGames++;
+            }
+        }
+
+        return policy.GameCount;
+    }
+
+    private static int LoadOpeningFenPolicy(string path, ChessMovePolicy policy, out int invalidRows)
+    {
+        invalidRows = 0;
+        using var reader = File.OpenText(path);
+        var header = CsvRecordParser.ParseLine(reader.ReadLine() ?? "");
+        var fenIndex = FindColumn(header, "fen");
+        var moveIndex = FindColumn(header, "best_move");
+        var winRateIndex = FindColumn(header, "winning_percentage");
+        if (fenIndex < 0 || moveIndex < 0 || winRateIndex < 0)
+            throw new FormatException("Opening FEN CSV must contain fen, best_move, and winning_percentage columns.");
+
+        var imported = 0;
+        while (reader.ReadLine() is { } line)
+        {
+            try
+            {
+                var fields = CsvRecordParser.ParseLine(line);
+                var maximumIndex = Math.Max(fenIndex, Math.Max(moveIndex, winRateIndex));
+                if (fields.Count <= maximumIndex ||
+                    !ChessMovePolicy.TryParseUciMove(fields[moveIndex], out var move) ||
+                    !double.TryParse(fields[winRateIndex], NumberStyles.Float, CultureInfo.InvariantCulture, out var winRate) ||
+                    !double.IsFinite(winRate) || winRate is < 0 or > 100)
+                {
+                    invalidRows++;
+                    continue;
+                }
+
+                policy.Observe(FenParser.Parse(fields[fenIndex]), move, winRate / 100d);
+                imported++;
+            }
+            catch (Exception exception) when (exception is FormatException or ArgumentException or InvalidOperationException)
+            {
+                invalidRows++;
+            }
+        }
+
+        return imported;
+    }
+
+    private static int LoadTacticalPolicy(string path, ChessMovePolicy policy, out int invalidRows)
+    {
+        invalidRows = 0;
+        using var reader = File.OpenText(path);
+        var header = CsvRecordParser.ParseLine(reader.ReadLine() ?? "");
+        var fenIndex = FindColumn(header, "FEN");
+        var moveIndex = FindColumn(header, "Move");
+        var evaluationIndex = FindColumn(header, "Evaluation");
+        if (fenIndex < 0 || moveIndex < 0 || evaluationIndex < 0)
+            throw new FormatException("Tactical evaluation CSV must contain FEN, Evaluation, and Move columns.");
+
+        var imported = 0;
+        while (reader.ReadLine() is { } line)
+        {
+            try
+            {
+                var fields = CsvRecordParser.ParseLine(line);
+                var maximumIndex = Math.Max(fenIndex, Math.Max(moveIndex, evaluationIndex));
+                if (fields.Count <= maximumIndex ||
+                    !EvaluationParser.TryParse(fields[evaluationIndex], out _) ||
+                    !ChessMovePolicy.TryParseUciMove(fields[moveIndex], out var move))
+                {
+                    invalidRows++;
+                    continue;
+                }
+
+                policy.Observe(FenParser.Parse(fields[fenIndex]), move, successRate: 1d, weight: 2d);
+                imported++;
+            }
+            catch (Exception exception) when (exception is FormatException or ArgumentException or InvalidOperationException)
+            {
+                invalidRows++;
+            }
+        }
+
+        return imported;
+    }
+
+    private static int FindColumn(IReadOnlyList<string> header, string name)
+    {
+        for (var index = 0; index < header.Count; index++)
+            if (string.Equals(header[index].Trim(), name, StringComparison.OrdinalIgnoreCase))
+                return index;
+        return -1;
+    }
+
+    private static bool TryParseUciMove(string move, out int fromSquare, out int toSquare)
+    {
+        fromSquare = 0;
+        toSquare = 0;
+        if (move.Length is not (4 or 5) ||
+            move[0] is < 'a' or > 'h' ||
+            move[1] is < '1' or > '8' ||
+            move[2] is < 'a' or > 'h' ||
+            move[3] is < '1' or > '8' ||
+            (move.Length == 5 && move[4] is not ('n' or 'b' or 'r' or 'q')))
+            return false;
+
+        fromSquare = (move[1] - '1') * 8 + move[0] - 'a';
+        toSquare = (move[3] - '1') * 8 + move[2] - 'a';
+        return true;
     }
 
     private void RebuildBoard()
@@ -1043,6 +1303,7 @@ public partial class MainViewModel : ViewModelBase
             RebuildBoard();
             UpdateMoveNavigationState();
             EvaluatePosition();
+            _ = RunStockfishAnalysisAsync(CurrentFen);
             if (IsGameMode)
             {
                 UpdateGameStatus();
@@ -1094,6 +1355,7 @@ public partial class MainViewModel : ViewModelBase
         RebuildBoard();
         UpdateMoveNavigationState();
         EvaluatePosition();
+        _ = RunStockfishAnalysisAsync(CurrentFen);
     }
 
     private void ResetMoveHistory(ChessPosition position)
@@ -1262,11 +1524,22 @@ public sealed class BoardArrowViewModel
     public int FromSquare { get; }
     public int ToSquare { get; }
     public Geometry ArrowGeometry { get; }
+    public IBrush ArrowBrush { get; }
+    public bool IsStockfish { get; }
+    public bool IsKnightMove { get; }
 
-    public BoardArrowViewModel(int fromSquare, int toSquare, bool boardFlipped)
+    public BoardArrowViewModel(
+        int fromSquare,
+        int toSquare,
+        bool boardFlipped,
+        bool isStockfish = false,
+        bool isKnightMove = false)
     {
         FromSquare = fromSquare;
         ToSquare = toSquare;
+        IsStockfish = isStockfish;
+        IsKnightMove = isKnightMove;
+        ArrowBrush = new SolidColorBrush(Color.Parse(isStockfish ? "#CC168BFF" : "#CC55C94A"));
         var fromFile = fromSquare % 8;
         var fromRank = fromSquare / 8;
         var toFile = toSquare % 8;
@@ -1282,15 +1555,27 @@ public sealed class BoardArrowViewModel
             return;
         }
 
-        var unitX = (endX - startX) / distance;
-        var unitY = (endY - startY) / distance;
+        var isKnightL = isKnightMove &&
+            (Math.Abs(toFile - fromFile) == 1 && Math.Abs(toRank - fromRank) == 2 ||
+             Math.Abs(toFile - fromFile) == 2 && Math.Abs(toRank - fromRank) == 1);
+        var bendX = isKnightL
+            ? Math.Abs(toRank - fromRank) == 2 ? startX : endX
+            : startX;
+        var bendY = isKnightL
+            ? Math.Abs(toRank - fromRank) == 2 ? endY : startY
+            : startY;
+        var lastSegmentX = endX - bendX;
+        var lastSegmentY = endY - bendY;
+        var lastSegmentLength = Math.Sqrt(lastSegmentX * lastSegmentX + lastSegmentY * lastSegmentY);
+        var unitX = lastSegmentX / lastSegmentLength;
+        var unitY = lastSegmentY / lastSegmentLength;
         var baseX = endX - unitX * 21;
         var baseY = endY - unitY * 21;
         var wingX = -unitY * 11;
         var wingY = unitX * 11;
         ArrowGeometry = Geometry.Parse(
             FormattableString.Invariant(
-                $"M {startX} {startY} L {baseX} {baseY} M {endX} {endY} L {baseX + wingX} {baseY + wingY} L {baseX - wingX} {baseY - wingY} Z"));
+                $"M {startX} {startY} L {bendX} {bendY} L {baseX} {baseY} M {endX} {endY} L {baseX + wingX} {baseY + wingY} L {baseX - wingX} {baseY - wingY} Z"));
     }
 }
 

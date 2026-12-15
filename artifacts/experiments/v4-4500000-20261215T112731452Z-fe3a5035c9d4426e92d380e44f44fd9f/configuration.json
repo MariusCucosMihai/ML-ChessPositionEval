@@ -1,0 +1,12 @@
+{
+  "ExperimentName": "v4-4500000",
+  "ModelVersion": "1.1.0",
+  "FeatureSchemaVersion": 4,
+  "NumberOfIterations": 300,
+  "NumberOfLeaves": 31,
+  "MinimumExampleCountPerLeaf": 100,
+  "LearningRate": 0.05,
+  "FeatureFraction": 1,
+  "NumberOfThreads": 4,
+  "Seed": 42
+}

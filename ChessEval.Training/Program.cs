@@ -2,7 +2,7 @@ using System.Globalization;
 using ChessEval.ML;
 using ChessEval.Training;
 
-var explicitCommand = args.Length > 0 && args[0] is "inspect" or "preprocess" or "train" or "scale" or "verify-model" or "cleanup";
+var explicitCommand = args.Length > 0 && args[0] is "inspect" or "preprocess" or "train" or "scale" or "verify-model" or "load-release" or "cleanup";
 var command = explicitCommand ? args[0] : "inspect";
 
 using var cancellation = new CancellationTokenSource();
@@ -21,6 +21,7 @@ try
         "train" => Train(args.Skip(1).ToArray()),
         "scale" => Scale(args.Skip(1).ToArray()),
         "verify-model" => VerifyModel(args.Skip(1).ToArray()),
+        "load-release" => await LoadRelease(args.Skip(1).ToArray()),
         "cleanup" => Cleanup(args.Skip(1).ToArray()),
         _ => Inspect(explicitCommand ? args.Skip(1).ToArray() : args, cancellation.Token)
     };
@@ -30,7 +31,7 @@ catch (OperationCanceledException)
     Console.Error.WriteLine("Operation cancelled; partial output was removed.");
     return 130;
 }
-catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FormatException or ArgumentException or InvalidOperationException)
+catch (Exception exception) when (exception is IOException or HttpRequestException or UnauthorizedAccessException or FormatException or ArgumentException or InvalidOperationException)
 {
     Console.Error.WriteLine($"Error: {exception.Message}");
     return 1;
@@ -38,11 +39,19 @@ catch (Exception exception) when (exception is IOException or UnauthorizedAccess
 
 static int Preprocess(string[] arguments, CancellationToken cancellationToken)
 {
-    var inputPath = arguments.Length > 0 ? arguments[0] : Path.Combine("data", "raw", "chessData.csv");
+    var inputPaths = arguments.Length > 0
+        ? new[] { arguments[0] }
+        : new[]
+        {
+            Path.Combine("data", "raw", "chessData.csv"),
+            Path.Combine("data", "raw", "tactic_evals.csv"),
+            Path.Combine("data", "raw", "random_evals.csv")
+        };
     var seed = arguments.Length > 1 ? ParseInt(arguments[1], "seed") : 42;
     var divisor = arguments.Length > 2 ? ParseInt(arguments[2], "sample divisor") : DatasetPartitioner.DefaultSampleDivisor;
-    Console.WriteLine($"Estimated compact storage reserve: {DatasetPreprocessor.EstimateStorageBytes(inputPath) / 1024d / 1024d:N0} MiB.");
-    var result = DatasetPreprocessor.Process(inputPath, new DatasetPreprocessingOptions
+    Console.WriteLine($"Evaluation sources: {string.Join(", ", inputPaths.Select(Path.GetFileName))}");
+    Console.WriteLine($"Estimated compact storage reserve: {DatasetPreprocessor.EstimateStorageBytes(inputPaths) / 1024d / 1024d:N0} MiB.");
+    var result = DatasetPreprocessor.Process(inputPaths, new DatasetPreprocessingOptions
     {
         Seed = seed,
         SampleDivisor = divisor,
@@ -63,7 +72,7 @@ static int Train(string[] arguments)
 {
     if (arguments.Length == 0)
     {
-        Console.Error.WriteLine("Usage: train <processed-dataset-directory> [--name NAME] [--model-version MAJOR.MINOR.PATCH] [--features baseline|material|pawns|full] [--iterations N] [--leaves N] [--min-leaf N] [--learning-rate VALUE] [--feature-fraction VALUE] [--threads N] [--seed N] [--model-root PATH] [--experiment-root PATH]");
+        Console.Error.WriteLine("Usage: train <processed-dataset-directory> [--name NAME] [--model-version MAJOR.MINOR.PATCH] [--records N] [--features baseline|material|pawns|full] [--iterations N] [--leaves N] [--min-leaf N] [--learning-rate VALUE] [--feature-fraction VALUE] [--threads N] [--seed N] [--model-root PATH] [--experiment-root PATH]");
         return 2;
     }
 
@@ -72,6 +81,7 @@ static int Train(string[] arguments)
     var configuration = new TrainingConfiguration { Seed = manifest.Seed };
     var modelRoot = "artifacts/models";
     var experimentRoot = "artifacts/experiments";
+    long? requestedTrainingRecords = null;
     for (var index = 1; index < arguments.Length; index++)
     {
         if (index + 1 >= arguments.Length) throw new ArgumentException($"Missing value for option '{arguments[index]}'.");
@@ -80,6 +90,7 @@ static int Train(string[] arguments)
         {
             case "--name": configuration = Copy(configuration, experimentName: value); break;
             case "--model-version": configuration = Copy(configuration, modelVersion: value); break;
+            case "--records": requestedTrainingRecords = ParseLong(value, "training record count"); break;
             case "--features": configuration = Copy(configuration, featureSchemaVersion: ParseFeatureSchema(value)); break;
             case "--iterations": configuration = Copy(configuration, iterations: ParseInt(value, "iterations")); break;
             case "--leaves": configuration = Copy(configuration, leaves: ParseInt(value, "leaves")); break;
@@ -94,7 +105,7 @@ static int Train(string[] arguments)
         }
     }
 
-    var result = ModelTrainer.Train(datasetDirectory, configuration, modelRoot, experimentRoot);
+    var result = ModelTrainer.Train(datasetDirectory, configuration, modelRoot, experimentRoot, requestedTrainingRecords);
     var metrics = result.Report.ValidationMetrics;
 
     Console.WriteLine($"Model: {result.ModelPath}");
@@ -129,6 +140,22 @@ static int VerifyModel(string[] arguments)
     Console.WriteLine($"Model version: {model.Manifest.ModelVersion}");
     Console.WriteLine($"Feature schema: v{model.Manifest.FeatureSchemaVersion} ({model.Manifest.FeatureCount} features)");
     Console.WriteLine($"Training dataset SHA-256: {model.Manifest.TrainingDatasetFingerprint}");
+    Console.WriteLine($"Model SHA-256: {model.Manifest.ModelSha256}");
+    return 0;
+}
+
+static async Task<int> LoadRelease(string[] arguments)
+{
+    if (arguments.Length != 1)
+    {
+        Console.Error.WriteLine("Usage: load-release <MAJOR.MINOR.PATCH|latest>");
+        return 2;
+    }
+
+    var model = await ModelPredictor.LoadFromGitHubReleaseAsync(arguments[0]);
+    Console.WriteLine($"Loaded GitHub Release model v{model.Manifest.ModelVersion}.");
+    Console.WriteLine($"Model cache: {Path.Combine("artifacts", "models", model.Manifest.ModelVersion, model.Manifest.ModelFilename)}");
+    Console.WriteLine($"Feature schema: v{model.Manifest.FeatureSchemaVersion} ({model.Manifest.FeatureCount} features)");
     Console.WriteLine($"Model SHA-256: {model.Manifest.ModelSha256}");
     return 0;
 }
@@ -322,6 +349,11 @@ static int Inspect(string[] arguments, CancellationToken cancellationToken)
 
 static int ParseInt(string value, string name) =>
     int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+        ? parsed
+        : throw new ArgumentException($"Invalid {name}: '{value}'.");
+
+static long ParseLong(string value, string name) =>
+    long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed > 0
         ? parsed
         : throw new ArgumentException($"Invalid {name}: '{value}'.");
 
