@@ -883,9 +883,7 @@ public partial class MainViewModel : ViewModelBase
         try
         {
             var candidate = await Task.Run(
-                () => _movePolicy?.Recommend(position, 1).FirstOrDefault() is { } recommendation
-                    ? new MoveCandidate(recommendation.Move, 0)
-                    : evaluator.GetBestMove(position, cancellation.Token), cancellation.Token);
+                () => evaluator.GetBestMove(position, cancellation.Token), cancellation.Token);
             if (!ReferenceEquals(_botMoveCancellation, cancellation) ||
                 !ReferenceEquals(_evaluator, evaluator) || !ReferenceEquals(_position, position) ||
                 !IsGameMode)

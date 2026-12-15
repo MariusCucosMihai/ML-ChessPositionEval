@@ -1,3 +1,4 @@
+using System.Text;
 using ChessEval.Core;
 using Microsoft.ML;
 using Microsoft.ML.Data;
@@ -6,6 +7,10 @@ namespace ChessEval.ML;
 
 public sealed class PositionEvaluator : IDisposable
 {
+    // shortcut: fixed depth and node budget, increase after measuring latency on target devices.
+    private const int SearchNodeLimit = 20_000;
+    private const int SearchDepthLimit = 3;
+    private const float MateScore = 100_000f;
     private readonly IModelPredictionEngine _predictionEngine;
     private readonly object _predictionLock = new();
     private bool _disposed;
@@ -103,54 +108,150 @@ public sealed class PositionEvaluator : IDisposable
         lock (_predictionLock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            var legalMoves = position.GetLegalMoves();
-            var candidates = new List<MoveCandidate>(legalMoves.Count);
-            foreach (var move in legalMoves)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var afterMove = position.ApplyMove(move);
-                var replies = afterMove.GetLegalMoves();
-                if (replies.Count == 0)
-                {
-                    var terminalScore = afterMove.IsInCheck()
-                        ? afterMove.SideToMove == PieceColor.White ? -100_000f : 100_000f
-                        : 0f;
-                    candidates.Add(new MoveCandidate(move, terminalScore));
-                    continue;
-                }
+            var context = new SearchContext(SearchNodeLimit, cancellationToken);
+            var positionPath = new Dictionary<string, int>(StringComparer.Ordinal);
+            var rootKey = GetSearchKey(position);
+            positionPath[rootKey] = 1;
+            IReadOnlyList<MoveCandidate> completed = [];
 
-                var bestReplyScore = position.SideToMove == PieceColor.White
-                    ? float.PositiveInfinity
-                    : float.NegativeInfinity;
-                foreach (var reply in replies)
+            for (var depth = 1; depth <= SearchDepthLimit; depth++)
+            {
+                var legalMoves = OrderMoves(position, position.GetLegalMoves());
+                if (legalMoves.Count == 0)
+                    return [];
+                var candidates = new List<MoveCandidate>(legalMoves.Count);
+                foreach (var move in legalMoves)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var afterReply = afterMove.ApplyMove(reply);
-                    var replyMoves = afterReply.GetLegalMoves();
-                    float score;
-                    if (replyMoves.Count == 0)
+                    if (!context.Visit()) break;
+                    var child = position.ApplyMove(move);
+                    var key = GetSearchKey(child);
+                    positionPath.TryGetValue(key, out var repetitions);
+                    positionPath[key] = repetitions + 1;
+                    if (!Search(child, depth - 1, 1, float.NegativeInfinity, float.PositiveInfinity,
+                            positionPath, context, out var score))
                     {
-                        score = afterReply.IsInCheck()
-                            ? afterReply.SideToMove == PieceColor.White ? -100_000f : 100_000f
-                            : 0f;
+                        RemoveSearchKey(positionPath, key, repetitions);
+                        break;
                     }
-                    else
-                    {
-                        score = PredictCentipawnsLocked(afterReply);
-                    }
-
-                    bestReplyScore = position.SideToMove == PieceColor.White
-                        ? Math.Min(bestReplyScore, score)
-                        : Math.Max(bestReplyScore, score);
+                    RemoveSearchKey(positionPath, key, repetitions);
+                    candidates.Add(new MoveCandidate(move, score));
                 }
 
-                candidates.Add(new MoveCandidate(move, bestReplyScore));
+                if (context.Exhausted) break;
+                completed = candidates
+                    .OrderByDescending(candidate => position.SideToMove == PieceColor.White
+                        ? candidate.ScoreCentipawns
+                        : -candidate.ScoreCentipawns)
+                    .Take(3)
+                    .ToArray();
             }
 
-            var ordered = position.SideToMove == PieceColor.White
-                ? candidates.OrderByDescending(candidate => candidate.ScoreCentipawns)
-                : candidates.OrderBy(candidate => candidate.ScoreCentipawns);
-            return ordered.Take(3).ToArray();
+            return completed;
+        }
+    }
+
+    private bool Search(ChessPosition position, int depth, int ply, float alpha, float beta,
+        Dictionary<string, int> path, SearchContext context, out float score)
+    {
+        score = 0;
+        if (!context.Visit()) return false;
+        context.CancellationToken.ThrowIfCancellationRequested();
+        var moves = OrderMoves(position, position.GetLegalMoves());
+        if (moves.Count == 0)
+        {
+            score = !position.IsInCheck() ? 0 :
+                position.SideToMove == PieceColor.White ? -MateScore + ply : MateScore - ply;
+            return true;
+        }
+
+        var key = GetSearchKey(position);
+        if (position.HalfmoveClock >= 100 || path.GetValueOrDefault(key) >= 3)
+            return true;
+        if (depth == 0)
+        {
+            score = PredictCentipawnsLocked(position);
+            return true;
+        }
+
+        var maximizing = position.SideToMove == PieceColor.White;
+        score = maximizing ? float.NegativeInfinity : float.PositiveInfinity;
+        foreach (var move in moves)
+        {
+            var child = position.ApplyMove(move);
+            var childKey = GetSearchKey(child);
+            path.TryGetValue(childKey, out var repetitions);
+            path[childKey] = repetitions + 1;
+            var completed = Search(child, depth - 1, ply + 1, alpha, beta, path, context, out var childScore);
+            RemoveSearchKey(path, childKey, repetitions);
+            if (!completed) return false;
+
+            if (maximizing)
+            {
+                score = Math.Max(score, childScore);
+                alpha = Math.Max(alpha, score);
+            }
+            else
+            {
+                score = Math.Min(score, childScore);
+                beta = Math.Min(beta, score);
+            }
+            if (alpha >= beta) break;
+        }
+
+        return true;
+    }
+
+    private static IReadOnlyList<ChessMove> OrderMoves(ChessPosition position, IReadOnlyList<ChessMove> moves) =>
+        moves.OrderByDescending(move =>
+        {
+            var target = position.GetPieceAt(move.To);
+            var attacker = position.GetPieceAt(move.From);
+            var capture = target is null ? 0 : PieceValue(target.Type) * 10 - PieceValue(attacker!.Type);
+            if (target is null && attacker?.Type == PieceType.Pawn && position.EnPassantSquare == move.To)
+                capture = PieceValue(PieceType.Pawn) * 10 - PieceValue(PieceType.Pawn);
+            return capture + (move.Promotion is { } promotion ? 10_000 + PieceValue(promotion) : 0);
+        }).ToArray();
+
+    private static int PieceValue(PieceType type) => type switch
+    {
+        PieceType.Pawn => 100,
+        PieceType.Knight or PieceType.Bishop => 300,
+        PieceType.Rook => 500,
+        PieceType.Queen => 900,
+        _ => 0
+    };
+
+    private static string GetSearchKey(ChessPosition position)
+    {
+        var key = new StringBuilder(70);
+        for (var square = 0; square < 64; square++)
+        {
+            var piece = position.GetPieceAt(square);
+            key.Append(piece is null ? '.' : (char)('A' + (int)piece.Type + (piece.Color == PieceColor.Black ? 6 : 0)));
+        }
+        return key.Append((int)position.SideToMove).Append((int)position.CastlingRights)
+            .Append(position.EnPassantSquare ?? -1).ToString();
+    }
+
+    private static void RemoveSearchKey(Dictionary<string, int> path, string key, int occurrences)
+    {
+        if (occurrences == 0) path.Remove(key);
+        else path[key] = occurrences;
+    }
+
+    private sealed class SearchContext(int nodeLimit, CancellationToken cancellationToken)
+    {
+        public CancellationToken CancellationToken { get; } = cancellationToken;
+        public bool Exhausted { get; private set; }
+        private int Nodes { get; set; }
+
+        public bool Visit()
+        {
+            CancellationToken.ThrowIfCancellationRequested();
+            if (++Nodes <= nodeLimit) return true;
+            Exhausted = true;
+            return false;
         }
     }
 

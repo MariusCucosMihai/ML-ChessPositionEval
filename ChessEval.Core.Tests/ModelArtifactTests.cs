@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Net;
+using ChessEval.Core;
 using ChessEval.ML;
 using ChessEval.Training;
 using Xunit;
@@ -94,6 +95,12 @@ public sealed class ModelArtifactTests
             Assert.Equal(TimeSpan.Zero, verified.Manifest.TrainingTimestampUtc.Offset);
             Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(result.ModelPath))), verified.Manifest.ModelSha256);
             Assert.True(float.IsFinite(model.PredictFen(InitialFen)));
+            using var evaluator = PositionEvaluator.Load(result.ModelPath);
+            var startPosition = FenParser.Parse(InitialFen);
+            var bestMove = evaluator.GetBestMove(startPosition);
+            Assert.NotNull(bestMove);
+            Assert.Contains(bestMove!.Move, startPosition.GetLegalMoves());
+            Assert.Null(evaluator.GetBestMove(FenParser.Parse("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1")));
             Assert.True(File.Exists(result.TrainingConfigurationPath));
         }
         finally
