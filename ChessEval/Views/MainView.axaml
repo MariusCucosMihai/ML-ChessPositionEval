@@ -222,8 +222,7 @@
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:BoardArrowViewModel">
                                                         <Path Data="{Binding ArrowGeometry}" Stroke="{Binding ArrowBrush}"
-                                                              StrokeThickness="9" StrokeLineCap="Round"
-                                                              Fill="{Binding ArrowBrush}" />
+                                                              StrokeThickness="9" StrokeLineCap="Round" />
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
