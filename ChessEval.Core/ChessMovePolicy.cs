@@ -92,7 +92,8 @@ public sealed class ChessMovePolicy
                     candidate.Found ? candidate.Statistics.Weight : 0,
                     candidate.Found ? candidate.Statistics.Observations : 0);
             })
-            .OrderByDescending(recommendation => recommendation.SuccessRate)
+            .OrderByDescending(recommendation => recommendation.SampleWeight > 0)
+            .ThenByDescending(recommendation => recommendation.SuccessRate)
             .ThenByDescending(recommendation => recommendation.SampleWeight)
             .ThenBy(recommendation => recommendation.Move.From)
             .ThenBy(recommendation => recommendation.Move.To)

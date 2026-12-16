@@ -1007,9 +1007,7 @@ public partial class MainViewModel : ViewModelBase
         try
         {
             var candidate = await Task.Run(
-                () => _movePolicy?.Recommend(position, 1).FirstOrDefault() is { } recommendation
-                    ? new MoveCandidate(recommendation.Move, 0)
-                    : evaluator.GetBestMove(position, cancellation.Token), cancellation.Token);
+                () => evaluator.GetBestMove(position, cancellation.Token), cancellation.Token);
             if (!ReferenceEquals(_botMoveCancellation, cancellation) ||
                 !ReferenceEquals(_evaluator, evaluator) || !ReferenceEquals(_position, position) ||
                 !IsGameMode)
@@ -1688,18 +1686,9 @@ public sealed class BoardArrowViewModel
         var bendY = isKnightL
             ? Math.Abs(toRank - fromRank) == 2 ? endY : startY
             : startY;
-        var lastSegmentX = endX - bendX;
-        var lastSegmentY = endY - bendY;
-        var lastSegmentLength = Math.Sqrt(lastSegmentX * lastSegmentX + lastSegmentY * lastSegmentY);
-        var unitX = lastSegmentX / lastSegmentLength;
-        var unitY = lastSegmentY / lastSegmentLength;
-        var baseX = endX - unitX * 21;
-        var baseY = endY - unitY * 21;
-        var wingX = -unitY * 11;
-        var wingY = unitX * 11;
         ArrowGeometry = Geometry.Parse(
             FormattableString.Invariant(
-                $"M {startX} {startY} L {bendX} {bendY} L {baseX} {baseY} M {endX} {endY} L {baseX + wingX} {baseY + wingY} L {baseX - wingX} {baseY - wingY} Z"));
+                $"M {startX} {startY} L {bendX} {bendY} L {endX} {endY}"));
     }
 }
 
