@@ -9,8 +9,8 @@
         Title="ChessEval"
         Width="1440"
         Height="900"
-        MinWidth="1120"
-        MinHeight="720"
-        Background="#17191C">
+        MinWidth="800"
+        MinHeight="600"
+        Background="#F3F5F1">
         <views:MainView />
 </Window>

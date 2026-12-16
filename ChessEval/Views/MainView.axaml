@@ -8,12 +8,13 @@
              d:DesignHeight="900"
              x:Class="ChessEval.Views.MainView"
              x:DataType="vm:MainViewModel">
-    <Grid Background="#17191C">
+    <Grid Background="{StaticResource WorkspaceBackgroundBrush}">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="{Binding SidebarColumnWidth}" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
-        <Border Grid.Column="0" Background="#202327" BorderBrush="#30353B" BorderThickness="0,0,1,0">
+        <Border Grid.Column="0" Classes="sidebar" Background="{StaticResource SidebarBackgroundBrush}"
+                BorderBrush="#364239" BorderThickness="0,0,1,0">
             <Grid RowDefinitions="Auto,*,Auto" Margin="14,18">
                 <Grid ColumnDefinitions="Auto,*" Margin="4,2,4,30">
                     <Border Width="38" Height="38" CornerRadius="11" Background="#81B64C">
@@ -22,13 +23,13 @@
                     </Border>
                     <StackPanel Grid.Column="1" IsVisible="{Binding ShowNavLabels}" VerticalAlignment="Center" Margin="11,0,0,0">
                         <TextBlock Text="ChessEval" FontSize="17" FontWeight="Bold" />
-                        <TextBlock Text="POSITION LAB" FontSize="9" Foreground="#8F979F" LetterSpacing="1.5" />
+                        <TextBlock Text="POSITION LAB" FontSize="9" Foreground="#879287" LetterSpacing="1.5" />
                     </StackPanel>
                 </Grid>
 
                 <StackPanel Grid.Row="1" Spacing="6">
                     <TextBlock Text="WORKSPACE" IsVisible="{Binding ShowNavLabels}"
-                               FontSize="10" FontWeight="Bold" Foreground="#78818B" Margin="9,0,0,8" />
+                               FontSize="10" FontWeight="Bold" Foreground="#778478" Margin="9,0,0,8" />
                     <Button Classes="nav-item" Classes.active="{Binding IsAnalysisSelected}"
                             Command="{Binding NavigateCommand}" CommandParameter="Analysis">
                         <StackPanel Orientation="Horizontal" Spacing="13">
@@ -57,7 +58,7 @@
                             <TextBlock Text="Dataset" IsVisible="{Binding ShowNavLabels}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Border Height="1" Background="#343940" Margin="4,15" />
+                    <Border Height="1" Background="#DFE5DC" Margin="4,15" />
                     <Button Classes="nav-item" Classes.active="{Binding IsSettingsSelected}"
                             Command="{Binding NavigateCommand}" CommandParameter="Settings">
                         <StackPanel Orientation="Horizontal" Spacing="13">
@@ -70,13 +71,14 @@
                 <StackPanel Grid.Row="2" Spacing="10">
                     <Border IsVisible="{Binding ShowNavLabels}" Classes="panel" Padding="12">
                         <StackPanel Spacing="7">
-                            <TextBlock Text="ENGINE STATUS" FontSize="9" FontWeight="Bold" Foreground="#8F979F" />
+                            <TextBlock Text="ENGINE STATUS" FontSize="9" FontWeight="Bold" Foreground="#879287" />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="{Binding ModelStatus}" FontSize="12" />
                             </StackPanel>
                         </StackPanel>
                     </Border>
-                    <Button Classes="nav-item" Command="{Binding ToggleSidebarCommand}" HorizontalContentAlignment="Center">
+                    <Button Classes="nav-item" Command="{Binding ToggleSidebarCommand}"
+                            HorizontalContentAlignment="Center" IsVisible="{Binding ShowSidebarToggle}">
                         <TextBlock Text="{Binding SidebarToggleGlyph}" FontSize="19" />
                     </Button>
                 </StackPanel>
@@ -84,27 +86,31 @@
         </Border>
 
         <Grid Grid.Column="1" RowDefinitions="66,*">
-            <Border Grid.Row="0" Background="#1B1E22" BorderBrush="#30353B" BorderThickness="0,0,0,1">
+            <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#E8ECE5" BorderThickness="0,0,0,1">
                 <Grid ColumnDefinitions="*,Auto" Margin="28,0">
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="{Binding SelectedPageTitle}" FontSize="18" FontWeight="SemiBold" />
-                        <TextBlock Text="Local chess position evaluation" FontSize="11" Foreground="#89919A" />
+                        <TextBlock Text="Local chess position evaluation" FontSize="11" Foreground="#778378" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                         <Ellipse Width="7" Height="7" Fill="#81B64C" />
-                        <TextBlock Text="ONLINE OPTIONAL" FontSize="10" FontWeight="Bold" Foreground="#A7ADB5" />
+                        <TextBlock Text="ONLINE OPTIONAL" FontSize="10" FontWeight="Bold" Foreground="#657368" />
                     </StackPanel>
                 </Grid>
             </Border>
 
-            <Grid Grid.Row="1" IsVisible="{Binding IsAnalysisSelected}" ColumnDefinitions="*,330">
+            <Grid Grid.Row="1" IsVisible="{Binding IsAnalysisSelected}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="{Binding AnalysisPanelColumnWidth}" />
+                </Grid.ColumnDefinitions>
                 <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="28,24,24,24" Spacing="18">
                         <Grid ColumnDefinitions="*,Auto">
                             <StackPanel>
                                 <TextBlock Text="Position analysis" FontSize="24" FontWeight="Bold" />
                                 <TextBlock Text="Explore a position with your local evaluation model."
-                                           FontSize="12" Foreground="#A7ADB5" Margin="0,4,0,0" />
+                                           FontSize="12" Foreground="#657368" Margin="0,4,0,0" />
                             </StackPanel>
                             <Button Grid.Column="1" Classes="control-button" Command="{Binding FlipBoardCommand}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -115,14 +121,14 @@
                         </Grid>
 
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" VerticalAlignment="Center">
-                            <Border Background="#30353B" CornerRadius="7" Padding="10,7">
+                            <Border Background="#E8ECE5" CornerRadius="7" Padding="10,7">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Ellipse Width="8" Height="8" Fill="#81B64C" />
                                     <TextBlock Text="{Binding SideToMove}" FontSize="12" FontWeight="SemiBold" />
                                 </StackPanel>
                             </Border>
                             <TextBlock Grid.Column="1" Text="{Binding SelectedSquareMessage}"
-                                       FontSize="11" Foreground="#929AA3" VerticalAlignment="Center" />
+                                       FontSize="11" Foreground="#6E7A71" VerticalAlignment="Center" />
                         </Grid>
 
                         <Border Classes="panel" Padding="14">
@@ -131,7 +137,7 @@
                                 <StackPanel>
                                     <TextBlock Text="Play against the bot" FontSize="14" FontWeight="SemiBold" />
                                     <TextBlock Text="The bot ranks legal moves using the loaded model."
-                                               FontSize="10" Foreground="#929AA3" TextWrapping="Wrap" />
+                                               FontSize="10" Foreground="#6E7A71" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7"
                                             IsVisible="{Binding IsNotGameMode}">
@@ -145,14 +151,14 @@
                                     </Button>
                                 </StackPanel>
                                 <TextBlock Grid.Row="1" Text="{Binding GameStatus}" FontSize="11"
-                                           Foreground="#A8D47C" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                           Foreground="#55773B" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 <Button Grid.Row="1" Grid.Column="1" Classes="control-button"
                                         Command="{Binding StopGameCommand}" IsEnabled="{Binding CanStopGame}"
                                         IsVisible="{Binding IsGameMode}">
                                     <TextBlock Text="Stop game" />
                                 </Button>
                                 <TextBlock Grid.Row="2" Text="{Binding PremoveStatus}" FontSize="10"
-                                           Foreground="#A7ADB5" TextWrapping="Wrap"
+                                           Foreground="#657368" TextWrapping="Wrap"
                                            IsVisible="{Binding IsGameMode}" />
                                 <Button Grid.Row="2" Grid.Column="1" Classes="control-button"
                                         Command="{Binding CancelPremoveCommand}" IsVisible="{Binding IsPremoveQueued}">
@@ -169,10 +175,10 @@
                                                    HorizontalAlignment="Center" />
                                         <ProgressBar Orientation="Vertical" Width="14" Height="576"
                                                      Minimum="0" Maximum="100" Value="{Binding EvaluationBarValue}"
-                                                     Foreground="#EEEED2" Background="#30353B" />
+                                                     Foreground="#EEEED2" Background="#E8ECE5" />
                                     </StackPanel>
                                     <Border Grid.Column="1" Width="596" Height="596" Padding="5"
-                                            Background="#17191C" BorderBrush="#111315" BorderThickness="5"
+                                            Background="#F3F5F1" BorderBrush="#323A32" BorderThickness="5"
                                             CornerRadius="3">
                                         <Grid x:Name="BoardInputSurface" Width="576" Height="576">
                                             <ItemsControl Width="576" Height="576" ItemsSource="{Binding BoardSquares}">
@@ -238,35 +244,36 @@
                             </Viewbox>
                         </Border>
 
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
+                        <WrapPanel HorizontalAlignment="Center">
                             <Button Classes="control-button" Command="{Binding FirstMoveCommand}"
-                                    IsEnabled="{Binding CanNavigateBackward}" ToolTip.Tip="First position">
+                                    IsEnabled="{Binding CanNavigateBackward}" ToolTip.Tip="First position" Margin="0,0,8,8">
                                 <TextBlock Text="|◀" />
                             </Button>
                             <Button Classes="control-button" Command="{Binding PreviousMoveCommand}"
-                                    IsEnabled="{Binding CanNavigateBackward}" ToolTip.Tip="Previous move">
+                                    IsEnabled="{Binding CanNavigateBackward}" ToolTip.Tip="Previous move" Margin="0,0,8,8">
                                 <TextBlock Text="◀" />
                             </Button>
-                            <Button Classes="control-button" Command="{Binding RestartPositionCommand}">
+                            <Button Classes="control-button" Command="{Binding RestartPositionCommand}" Margin="0,0,8,8">
                                 <TextBlock Text="Restart position" />
                             </Button>
                             <Button Classes="control-button" Command="{Binding NextMoveCommand}"
-                                    IsEnabled="{Binding CanNavigateForward}" ToolTip.Tip="Next move">
+                                    IsEnabled="{Binding CanNavigateForward}" ToolTip.Tip="Next move" Margin="0,0,8,8">
                                 <TextBlock Text="▶" />
                             </Button>
                             <Button Classes="control-button" Command="{Binding LastMoveCommand}"
-                                    IsEnabled="{Binding CanNavigateForward}" ToolTip.Tip="Last move">
+                                    IsEnabled="{Binding CanNavigateForward}" ToolTip.Tip="Last move" Margin="0,0,8,8">
                                 <TextBlock Text="▶|" />
                             </Button>
                             <Button Classes="control-button" Command="{Binding ToggleMoveEditingCommand}"
-                                    IsEnabled="{Binding CanToggleMoveEditing}" ToolTip.Tip="Allow new moves from an earlier position">
+                                    IsEnabled="{Binding CanToggleMoveEditing}" ToolTip.Tip="Allow new moves from an earlier position"
+                                    Margin="0,0,8,8">
                                 <TextBlock Text="{Binding MoveEditToggleText}" />
                             </Button>
-                        </StackPanel>
-                        <TextBlock Text="{Binding MoveHistoryStatus}" FontSize="10" Foreground="#747D87"
+                        </WrapPanel>
+                        <TextBlock Text="{Binding MoveHistoryStatus}" FontSize="10" Foreground="#778478"
                                    HorizontalAlignment="Center" />
                         <TextBlock Text="Use ← and → to step through the move list."
-                                   FontSize="9" Foreground="#747D87" HorizontalAlignment="Center" />
+                                   FontSize="9" Foreground="#778478" HorizontalAlignment="Center" />
 
                         <Border Classes="panel" Padding="16">
                             <StackPanel Spacing="11">
@@ -274,7 +281,7 @@
                                     <StackPanel>
                                         <TextBlock Text="Position FEN" FontWeight="SemiBold" FontSize="14" />
                                         <TextBlock Text="Paste a FEN and validate it with ChessEval.Core."
-                                                   FontSize="11" Foreground="#929AA3" Margin="0,3,0,0" />
+                                                   FontSize="11" Foreground="#6E7A71" Margin="0,3,0,0" />
                                     </StackPanel>
                                     <Button Grid.Column="1" Classes="control-button" Command="{Binding CopyFenCommand}">
                                         <TextBlock Text="Copy FEN" />
@@ -287,14 +294,14 @@
                                         <TextBlock Text="Load position" />
                                     </Button>
                                 </Grid>
-                                <TextBlock Text="{Binding PositionMessage}" FontSize="11" Foreground="#A7ADB5"
+                                <TextBlock Text="{Binding PositionMessage}" FontSize="11" Foreground="#657368"
                                            TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
 
-                <Border Grid.Column="1" Background="#202327" BorderBrush="#30353B" BorderThickness="1,0,0,0">
+                <Border Grid.Column="1" Background="#F8FAF7" BorderBrush="#E1E6DE" BorderThickness="1,0,0,0">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="18,22" Spacing="14">
                             <Grid ColumnDefinitions="*,Auto">
@@ -309,9 +316,9 @@
                                     <Grid ColumnDefinitions="*,Auto">
                                         <StackPanel>
                                             <TextBlock Text="{Binding EvaluationText}" FontSize="34" FontWeight="Bold" />
-                                            <TextBlock Text="{Binding EvaluationDetail}" FontSize="11" Foreground="#A7ADB5" />
+                                            <TextBlock Text="{Binding EvaluationDetail}" FontSize="11" Foreground="#657368" />
                                         </StackPanel>
-                                        <Border Grid.Column="1" Background="#30353B" CornerRadius="6"
+                                        <Border Grid.Column="1" Background="#E8ECE5" CornerRadius="6"
                                                 Padding="9,6" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding SideToMove}" FontSize="10" />
                                         </Border>
@@ -319,15 +326,15 @@
                                     <StackPanel Spacing="5">
                                         <ProgressBar Minimum="0" Maximum="100" Value="{Binding EvaluationBarValue}"
                                                      Height="9" VerticalAlignment="Center" Foreground="#81B64C"
-                                                     Background="#41474E" />
+                                                     Background="#E6EAE4" />
                                         <Grid ColumnDefinitions="*,*">
-                                            <TextBlock Text="Black advantage" FontSize="9" Foreground="#8F979F" />
+                                            <TextBlock Text="Black advantage" FontSize="9" Foreground="#879287" />
                                             <TextBlock Grid.Column="1" Text="White advantage" FontSize="9"
-                                                       Foreground="#8F979F" HorizontalAlignment="Right" />
+                                                       Foreground="#879287" HorizontalAlignment="Right" />
                                         </Grid>
                                     </StackPanel>
                                     <TextBlock Text="Bar clamped to ±1000 CP for display; prediction is unchanged."
-                                               FontSize="9" Foreground="#78818B" TextWrapping="Wrap" />
+                                               FontSize="9" Foreground="#778478" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
 
@@ -337,13 +344,13 @@
                                     <TextBlock Text="{Binding BestMovesText}" FontSize="12" FontFamily="Consolas"
                                                TextWrapping="Wrap" />
                                     <TextBlock Text="Two-ply model ranking; suggestions are estimates, not engine proof."
-                                               FontSize="9" Foreground="#89919A" TextWrapping="Wrap" />
-                                    <Border Height="1" Background="#383E45" />
+                                               FontSize="9" Foreground="#778378" TextWrapping="Wrap" />
+                                    <Border Height="1" Background="#E5E9E2" />
                                     <TextBlock Text="Forced mate search" FontSize="12" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding MateSearchText}" FontSize="11" Foreground="#A7ADB5"
+                                    <TextBlock Text="{Binding MateSearchText}" FontSize="11" Foreground="#657368"
                                                TextWrapping="Wrap" />
                                     <TextBlock Text="Searches up to 3 moves ahead; a search limit may prevent a conclusion."
-                                               FontSize="9" Foreground="#89919A" TextWrapping="Wrap" />
+                                               FontSize="9" Foreground="#778378" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
 
@@ -358,22 +365,22 @@
                                         </Button>
                                     </Grid>
                                     <TextBlock Text="{Binding StockfishStatus}" FontSize="10"
-                                               Foreground="#A7ADB5" TextWrapping="Wrap" />
+                                               Foreground="#657368" TextWrapping="Wrap" />
                                     <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Text="Evaluation · White POV" FontSize="10" Foreground="#A7ADB5" />
+                                        <TextBlock Text="Evaluation · White POV" FontSize="10" Foreground="#657368" />
                                         <TextBlock Grid.Column="1" Text="{Binding StockfishEvaluation}"
                                                    FontSize="11" FontWeight="SemiBold" />
                                     </Grid>
                                     <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Text="Best move" FontSize="10" Foreground="#A7ADB5" />
+                                        <TextBlock Text="Best move" FontSize="10" Foreground="#657368" />
                                         <TextBlock Grid.Column="1" Text="{Binding StockfishBestMove}"
                                                    FontSize="11" FontFamily="Consolas" />
                                     </Grid>
                                     <TextBlock Text="{Binding StockfishContinuation}" FontSize="10"
-                                               FontFamily="Consolas" Foreground="#A7ADB5"
+                                               FontFamily="Consolas" Foreground="#657368"
                                                TextWrapping="Wrap" />
                                     <TextBlock Text="Stockfish is requested automatically after every played move; Analyze retries the current position."
-                                               FontSize="9" Foreground="#89919A" TextWrapping="Wrap" />
+                                               FontSize="9" Foreground="#778378" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
 
@@ -383,14 +390,14 @@
                                     <TextBlock Text="{Binding OpeningName}" FontSize="11"
                                                TextWrapping="Wrap" />
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                        <TextBlock Text="Dataset next moves" FontSize="10" Foreground="#A7ADB5" />
+                                        <TextBlock Text="Dataset next moves" FontSize="10" Foreground="#657368" />
                                         <TextBlock Grid.Column="1" Text="{Binding OpeningNextMoves}"
                                                    FontSize="10" FontFamily="Consolas" TextWrapping="Wrap" />
                                     </Grid>
                                     <TextBlock Text="{Binding OpeningBookStatus}" FontSize="9"
-                                               Foreground="#89919A" TextWrapping="Wrap" />
+                                               Foreground="#778378" TextWrapping="Wrap" />
                                     <TextBlock Text="Lichess opening lines plus local game and Kaggle opening data"
-                                               FontSize="9" Foreground="#89919A" />
+                                               FontSize="9" Foreground="#778378" />
                                 </StackPanel>
                             </Border>
 
@@ -398,15 +405,15 @@
                                 <StackPanel Spacing="11">
                                     <TextBlock Text="Position details" FontSize="14" FontWeight="SemiBold" />
                                     <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Text="Material · White perspective" FontSize="11" Foreground="#A7ADB5" />
+                                        <TextBlock Text="Material · White perspective" FontSize="11" Foreground="#657368" />
                                         <TextBlock Grid.Column="1" Text="{Binding MaterialBalance}" FontSize="11" FontWeight="SemiBold" />
                                     </Grid>
                                     <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Text="Position phase" FontSize="11" Foreground="#A7ADB5" />
+                                        <TextBlock Text="Position phase" FontSize="11" Foreground="#657368" />
                                         <TextBlock Grid.Column="1" Text="{Binding PositionPhase}" FontSize="10" />
                                     </Grid>
                                     <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Text="Side to move" FontSize="11" Foreground="#A7ADB5" />
+                                        <TextBlock Text="Side to move" FontSize="11" Foreground="#657368" />
                                         <TextBlock Grid.Column="1" Text="{Binding SideToMove}" FontSize="11" />
                                     </Grid>
                                 </StackPanel>
@@ -417,15 +424,15 @@
                                     <Grid ColumnDefinitions="*,Auto">
                                         <TextBlock Text="Model" FontSize="14" FontWeight="SemiBold" />
                                         <TextBlock Grid.Column="1" Text="{Binding ModelStatus}" FontSize="10"
-                                                   Foreground="#A8D47C" VerticalAlignment="Center" />
+                                                   Foreground="#55773B" VerticalAlignment="Center" />
                                     </Grid>
                                     <TextBlock Text="{Binding ModelFileName}" FontSize="12" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding ModelStatusDetail}" FontSize="10" Foreground="#A7ADB5"
+                                    <TextBlock Text="{Binding ModelStatusDetail}" FontSize="10" Foreground="#657368"
                                                TextWrapping="Wrap" />
                                     <TextBlock Text="{Binding ModelFeatureCount, StringFormat='Features · {0}'}"
-                                               FontSize="10" Foreground="#929AA3" />
+                                               FontSize="10" Foreground="#6E7A71" />
                                     <TextBlock Text="{Binding ModelSchemaVersion, StringFormat='Schema · {0}'}"
-                                               FontSize="10" Foreground="#929AA3" TextWrapping="Wrap" />
+                                               FontSize="10" Foreground="#6E7A71" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
 
@@ -434,12 +441,12 @@
                                     <TextBlock Text="Evaluation history" FontSize="14" FontWeight="SemiBold" />
                                     <TextBlock IsVisible="{Binding ShowNoEvaluationHistory}"
                                                Text="History appears after loading a model and evaluating positions."
-                                               FontSize="10" Foreground="#89919A" TextWrapping="Wrap" />
+                                               FontSize="10" Foreground="#778378" TextWrapping="Wrap" />
                                     <ItemsControl ItemsSource="{Binding EvaluationHistory}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:EvaluationHistoryEntry">
                                                 <Grid ColumnDefinitions="*,Auto" Margin="0,3">
-                                                    <TextBlock Text="{Binding Time}" FontSize="10" Foreground="#89919A" />
+                                                    <TextBlock Text="{Binding Time}" FontSize="10" Foreground="#778378" />
                                                     <TextBlock Grid.Column="1" Text="{Binding Score}" FontSize="11"
                                                                FontWeight="SemiBold" />
                                                 </Grid>
@@ -458,42 +465,42 @@
                     <StackPanel Spacing="5">
                         <TextBlock Text="Model management" FontSize="24" FontWeight="Bold" />
                         <TextBlock Text="Load and inspect a local ChessEval-compatible ML.NET model."
-                                   FontSize="12" Foreground="#A7ADB5" />
+                                   FontSize="12" Foreground="#657368" />
                     </StackPanel>
                     <Border Classes="panel" Padding="22">
                         <StackPanel Spacing="15">
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
-                                <Border Width="42" Height="42" CornerRadius="12" Background="#33432E">
-                                    <TextBlock Text="◈" FontSize="23" Foreground="#A8D47C"
+                                <Border Width="42" Height="42" CornerRadius="12" Background="#E5EDDE">
+                                    <TextBlock Text="◈" FontSize="23" Foreground="#55773B"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding ModelStatus}" FontSize="17" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding ModelStatusDetail}" FontSize="11" Foreground="#A7ADB5"
+                                    <TextBlock Text="{Binding ModelStatusDetail}" FontSize="11" Foreground="#657368"
                                                TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
-                            <Border Height="1" Background="#383E45" />
+                            <Border Height="1" Background="#E5E9E2" />
                             <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="28" RowSpacing="14">
                                 <StackPanel>
-                                    <TextBlock Text="MODEL FILE" FontSize="9" Foreground="#89919A" />
+                                    <TextBlock Text="MODEL FILE" FontSize="9" Foreground="#778378" />
                                     <TextBlock Text="{Binding ModelFileName}" FontSize="12" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1">
-                                    <TextBlock Text="FEATURE COUNT" FontSize="9" Foreground="#89919A" />
+                                    <TextBlock Text="FEATURE COUNT" FontSize="9" Foreground="#778378" />
                                     <TextBlock Text="{Binding ModelFeatureCount}" FontSize="12" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="1">
-                                    <TextBlock Text="FEATURE SCHEMA" FontSize="9" Foreground="#89919A" />
+                                    <TextBlock Text="FEATURE SCHEMA" FontSize="9" Foreground="#778378" />
                                     <TextBlock Text="{Binding ModelSchemaVersion}" FontSize="12" Margin="0,4,0,0"
                                                TextWrapping="Wrap" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="1" Grid.Column="1">
-                                    <TextBlock Text="DATASET FINGERPRINT" FontSize="9" Foreground="#89919A" />
+                                    <TextBlock Text="DATASET FINGERPRINT" FontSize="9" Foreground="#778378" />
                                     <TextBlock Text="{Binding ModelDatasetFingerprint}" FontSize="12" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="2" Grid.ColumnSpan="2">
-                                    <TextBlock Text="SHA-256 CHECKSUM" FontSize="9" Foreground="#89919A" />
+                                    <TextBlock Text="SHA-256 CHECKSUM" FontSize="9" Foreground="#778378" />
                                     <TextBlock Text="{Binding ModelChecksum}" FontSize="11" FontFamily="Consolas"
                                                Margin="0,4,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
@@ -507,7 +514,7 @@
                         <StackPanel Spacing="7">
                             <TextBlock Text="Compatibility notes" FontSize="13" FontWeight="SemiBold" />
                             <TextBlock Text="The app detects the model's fixed-size feature vector and supports the 782, 799, 823, and 857-feature schemas. It checks that a finite score can be produced; schema and dataset metadata are not inferred from the model."
-                                       FontSize="11" Foreground="#A7ADB5" TextWrapping="Wrap" />
+                                       FontSize="11" Foreground="#657368" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -518,22 +525,22 @@
                     <StackPanel Spacing="5">
                         <TextBlock Text="Train a model" FontSize="24" FontWeight="Bold" />
                         <TextBlock Text="Configure a local training run. No training starts automatically."
-                                   FontSize="12" Foreground="#A7ADB5" />
+                                   FontSize="12" Foreground="#657368" />
                     </StackPanel>
                     <Border Classes="panel" Padding="15">
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                            <TextBlock Text="!" FontWeight="Bold" Foreground="#E8BE68" />
-                            <TextBlock Text="{Binding TrainingStatus}" FontSize="11" Foreground="#D7C08D"
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                            <TextBlock Text="!" FontWeight="Bold" Foreground="#A67813" />
+                            <TextBlock Grid.Column="1" Text="{Binding TrainingStatus}" FontSize="11" Foreground="#765D25"
                                        TextWrapping="Wrap" />
-                        </StackPanel>
+                        </Grid>
                     </Border>
                     <Border Classes="panel" Padding="20">
                         <StackPanel Spacing="17">
                             <Grid ColumnDefinitions="*,Auto">
                                 <StackPanel>
                                     <TextBlock Text="Training configuration" FontSize="15" FontWeight="SemiBold" />
-                                    <TextBlock Text="Values are informational until a training service is available."
-                                               FontSize="10" Foreground="#89919A" Margin="0,4,0,0" />
+                                    <TextBlock Text="Training runs locally on the selected processed dataset."
+                                               FontSize="10" Foreground="#778378" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <Button Grid.Column="1" Classes="control-button" Command="{Binding ChooseTrainingDatasetDirectoryCommand}">
                                     <TextBlock Text="Select processed dataset…" />
@@ -541,35 +548,46 @@
                             </Grid>
                             <TextBox Text="{Binding TrainingDatasetPath}" PlaceholderText="Processed dataset directory"
                                      IsReadOnly="True" />
-                            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="18" RowSpacing="14">
+                            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="18" RowSpacing="14">
                                 <StackPanel Spacing="6">
-                                    <TextBlock Text="Iterations" FontSize="11" Foreground="#A7ADB5" />
+                                    <TextBlock Text="Iterations" FontSize="11" Foreground="#657368" />
                                     <TextBox Text="{Binding TrainingIterations}" PlaceholderText="Not configured" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Spacing="6">
-                                    <TextBlock Text="Learning rate" FontSize="11" Foreground="#A7ADB5" />
+                                    <TextBlock Text="Learning rate" FontSize="11" Foreground="#657368" />
                                     <TextBox Text="{Binding TrainingLearningRate}" PlaceholderText="Not configured" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="1" Spacing="6">
-                                    <TextBlock Text="Number of leaves" FontSize="11" Foreground="#A7ADB5" />
+                                    <TextBlock Text="Number of leaves" FontSize="11" Foreground="#657368" />
                                     <TextBox Text="{Binding TrainingLeaves}" PlaceholderText="Not configured" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
-                                    <TextBlock Text="Minimum samples per leaf" FontSize="11" Foreground="#A7ADB5" />
+                                    <TextBlock Text="Minimum samples per leaf" FontSize="11" Foreground="#657368" />
                                     <TextBox Text="{Binding TrainingMinimumLeaf}" PlaceholderText="Not configured" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="2" Spacing="6">
-                                    <TextBlock Text="Thread count" FontSize="11" Foreground="#A7ADB5" />
-                                    <TextBox Text="{Binding TrainingThreads}" PlaceholderText="Not configured" />
+                                    <TextBlock Text="Thread count" FontSize="11" Foreground="#657368" />
+                                    <TextBox Text="{Binding TrainingThreads}" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="2" Grid.Column="1" Spacing="6">
-                                    <TextBlock Text="Feature schema" FontSize="11" Foreground="#A7ADB5" />
-                                    <TextBox Text="782-feature baseline" IsReadOnly="True" />
+                                    <TextBlock Text="Feature schema" FontSize="11" Foreground="#657368" />
+                                    <ComboBox ItemsSource="{Binding TrainingFeatureSchemas}"
+                                              SelectedItem="{Binding TrainingFeatureSchema}" />
                                 </StackPanel>
+                                <StackPanel Grid.Row="3" Spacing="6">
+                                    <TextBlock Text="Training sample (optional)" FontSize="11" Foreground="#657368" />
+                                    <TextBox Text="{Binding TrainingSampleCount}" PlaceholderText="Use all training records" />
+                                </StackPanel>
+                                <TextBlock Grid.Row="3" Grid.Column="1"
+                                           Text="Only the training partition is used for fitting; results below report validation metrics."
+                                           FontSize="10" Foreground="#778378" TextWrapping="Wrap"
+                                           VerticalAlignment="Center" />
                             </Grid>
-                            <Button Classes="accent-button" HorizontalAlignment="Left" IsEnabled="False"
-                                    Command="{Binding StartTrainingCommand}">
-                                <TextBlock Text="Start training (unavailable)" />
+                            <ProgressBar Minimum="0" Maximum="100" Value="0" Height="7"
+                                         IsIndeterminate="{Binding IsTrainingRunning}" />
+                            <Button Classes="accent-button" HorizontalAlignment="Left"
+                                    IsEnabled="{Binding CanStartTraining}" Command="{Binding StartTrainingCommand}">
+                                <TextBlock Text="{Binding TrainingButtonText}" />
                             </Button>
                         </StackPanel>
                     </Border>
@@ -577,24 +595,29 @@
                         <Border Classes="panel" Padding="18">
                             <StackPanel Spacing="8">
                                 <TextBlock Text="Training progress" FontSize="13" FontWeight="SemiBold" />
-                                <ProgressBar Minimum="0" Maximum="100" Value="0" Height="8" />
-                                <TextBlock Text="No run active" FontSize="10" Foreground="#89919A" />
+                                <ProgressBar Minimum="0" Maximum="100" Value="0" Height="8"
+                                             IsIndeterminate="{Binding IsTrainingRunning}" />
+                                <TextBlock Text="{Binding TrainingStatus}" FontSize="10" Foreground="#778378"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="Training runs off the UI thread; this training API does not expose cancellation or percentage progress."
+                                           FontSize="9" Foreground="#778378" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
                         <Border Grid.Column="1" Classes="panel" Padding="18">
                             <StackPanel Spacing="8">
                                 <TextBlock Text="Validation metrics" FontSize="13" FontWeight="SemiBold" />
-                                <TextBlock Text="MAE — CP     RMSE — CP     R² —" FontSize="11" Foreground="#A7ADB5" />
+                                <TextBlock Text="{Binding TrainingValidationSummary}" FontSize="11"
+                                           Foreground="#657368" TextWrapping="Wrap" />
                                 <TextBlock Text="Held-out test partition is never evaluated during training."
-                                           FontSize="10" Foreground="#89919A" TextWrapping="Wrap" />
+                                           FontSize="10" Foreground="#778378" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
                     </Grid>
                     <Border Classes="panel" Padding="18">
                         <StackPanel Spacing="8">
                             <TextBlock Text="Training log" FontSize="13" FontWeight="SemiBold" />
-                            <TextBlock Text="Training APIs are not implemented in the current solution; no process was launched."
-                                       FontFamily="Consolas" FontSize="10" Foreground="#A7ADB5" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding TrainingRunLog}" FontFamily="Consolas" FontSize="10"
+                                       Foreground="#657368" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -605,7 +628,7 @@
                     <StackPanel Spacing="5">
                         <TextBlock Text="Dataset inspector" FontSize="24" FontWeight="Bold" />
                         <TextBlock Text="Stream a bounded sample using the existing CSV/FEN inspection APIs."
-                                   FontSize="12" Foreground="#A7ADB5" />
+                                   FontSize="12" Foreground="#657368" />
                     </StackPanel>
                     <Border Classes="panel" Padding="18">
                         <StackPanel Spacing="12">
@@ -624,7 +647,7 @@
                             <ProgressBar Minimum="0" Maximum="100" Value="{Binding DatasetProgress}" Height="7"
                                          IsVisible="{Binding IsInspectingDataset}" />
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Text="{Binding DatasetStatus}" FontSize="11" Foreground="#A7ADB5"
+                                <TextBlock Text="{Binding DatasetStatus}" FontSize="11" Foreground="#657368"
                                            TextWrapping="Wrap" />
                                 <Button Grid.Column="1" IsVisible="{Binding IsInspectingDataset}"
                                         Classes="control-button" Command="{Binding CancelDatasetInspectionCommand}">
@@ -636,30 +659,30 @@
                     <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
                         <Border Classes="panel" Padding="16">
                             <StackPanel Spacing="5">
-                                <TextBlock Text="ROWS SCANNED" FontSize="9" Foreground="#89919A" />
+                                <TextBlock Text="ROWS SCANNED" FontSize="9" Foreground="#778378" />
                                 <TextBlock Text="{Binding DatasetRows}" FontSize="22" FontWeight="Bold" />
-                                <TextBlock Text="Maximum sample: 100,000" FontSize="9" Foreground="#89919A" />
+                                <TextBlock Text="Maximum sample: 100,000" FontSize="9" Foreground="#778378" />
                             </StackPanel>
                         </Border>
                         <Border Grid.Column="1" Classes="panel" Padding="16">
                             <StackPanel Spacing="5">
-                                <TextBlock Text="CP RECORDS" FontSize="9" Foreground="#89919A" />
+                                <TextBlock Text="CP RECORDS" FontSize="9" Foreground="#778378" />
                                 <TextBlock Text="{Binding DatasetCpRecords}" FontSize="22" FontWeight="Bold" />
-                                <TextBlock Text="Centipawn labels" FontSize="9" Foreground="#89919A" />
+                                <TextBlock Text="Centipawn labels" FontSize="9" Foreground="#778378" />
                             </StackPanel>
                         </Border>
                         <Border Grid.Column="2" Classes="panel" Padding="16">
                             <StackPanel Spacing="5">
-                                <TextBlock Text="MATE RECORDS" FontSize="9" Foreground="#89919A" />
+                                <TextBlock Text="MATE RECORDS" FontSize="9" Foreground="#778378" />
                                 <TextBlock Text="{Binding DatasetMateRecords}" FontSize="22" FontWeight="Bold" />
-                                <TextBlock Text="Mate labels" FontSize="9" Foreground="#89919A" />
+                                <TextBlock Text="Mate labels" FontSize="9" Foreground="#778378" />
                             </StackPanel>
                         </Border>
                         <Border Grid.Column="3" Classes="panel" Padding="16">
                             <StackPanel Spacing="5">
-                                <TextBlock Text="INVALID RECORDS" FontSize="9" Foreground="#89919A" />
+                                <TextBlock Text="INVALID RECORDS" FontSize="9" Foreground="#778378" />
                                 <TextBlock Text="{Binding DatasetInvalidRecords}" FontSize="22" FontWeight="Bold" />
-                                <TextBlock Text="CSV / label / FEN" FontSize="9" Foreground="#89919A" />
+                                <TextBlock Text="CSV / label / FEN" FontSize="9" Foreground="#778378" />
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -667,22 +690,22 @@
                         <StackPanel Spacing="13">
                             <TextBlock Text="Dataset status" FontSize="14" FontWeight="SemiBold" />
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Text="Fingerprint" FontSize="11" Foreground="#A7ADB5" />
+                                <TextBlock Text="Fingerprint" FontSize="11" Foreground="#657368" />
                                 <TextBlock Grid.Column="1" Text="{Binding DatasetFingerprint}" FontSize="10" />
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Text="Preprocessing" FontSize="11" Foreground="#A7ADB5" />
+                                <TextBlock Text="Preprocessing" FontSize="11" Foreground="#657368" />
                                 <TextBlock Grid.Column="1" Text="{Binding DatasetPreprocessing}" FontSize="10" />
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Text="Processed dataset" FontSize="11" Foreground="#A7ADB5" />
+                                <TextBlock Text="Processed dataset" FontSize="11" Foreground="#657368" />
                                 <TextBlock Grid.Column="1" Text="{Binding DatasetProcessedAvailability}" FontSize="10"
                                            TextWrapping="Wrap" />
                             </Grid>
                         </StackPanel>
                     </Border>
                     <TextBlock Text="The inspection uses a fixed-memory probabilistic duplicate filter. Counts shown are for the scanned sample, not the full dataset."
-                               FontSize="10" Foreground="#89919A" TextWrapping="Wrap" />
+                               FontSize="10" Foreground="#778378" TextWrapping="Wrap" />
                 </StackPanel>
             </ScrollViewer>
 
@@ -691,25 +714,25 @@
                     <StackPanel Spacing="5">
                         <TextBlock Text="Settings" FontSize="24" FontWeight="Bold" />
                         <TextBlock Text="The local model works offline; Stockfish requests are sent only when you press Analyze."
-                                   FontSize="12" Foreground="#A7ADB5" />
+                                   FontSize="12" Foreground="#657368" />
                     </StackPanel>
                     <Border Classes="panel" Padding="20">
                         <StackPanel Spacing="14">
                             <TextBlock Text="Application" FontSize="14" FontWeight="SemiBold" />
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Text="Brand" FontSize="11" Foreground="#A7ADB5" />
+                                <TextBlock Text="Brand" FontSize="11" Foreground="#657368" />
                                 <TextBlock Grid.Column="1" Text="ChessEval" FontSize="11" />
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Text="Feature input" FontSize="11" Foreground="#A7ADB5" />
+                                <TextBlock Text="Feature input" FontSize="11" Foreground="#657368" />
                                 <TextBlock Grid.Column="1" Text="Existing 782-feature extractor" FontSize="11" />
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Text="Legal move generation" FontSize="11" Foreground="#A7ADB5" />
+                                <TextBlock Text="Legal move generation" FontSize="11" Foreground="#657368" />
                                 <TextBlock Grid.Column="1" Text="Not provided by Core" FontSize="11" />
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Text="Confidence / uncertainty" FontSize="11" Foreground="#A7ADB5" />
+                                <TextBlock Text="Confidence / uncertainty" FontSize="11" Foreground="#657368" />
                                 <TextBlock Grid.Column="1" Text="Not provided by model API" FontSize="11" />
                             </Grid>
                         </StackPanel>
@@ -718,7 +741,7 @@
                         <StackPanel Spacing="8">
                             <TextBlock Text="Display" FontSize="14" FontWeight="SemiBold" />
                             <TextBlock Text="Dark graphite interface with green ChessEval accent. Evaluation is displayed in pawns and retains its original centipawn detail."
-                                       FontSize="11" Foreground="#A7ADB5" TextWrapping="Wrap" />
+                                       FontSize="11" Foreground="#657368" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
                 </StackPanel>

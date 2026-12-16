@@ -25,13 +25,6 @@
     <ItemGroup>
         <ProjectReference Include="..\ChessEval.Core\ChessEval.Core.csproj" />
         <ProjectReference Include="..\ChessEval.ML\ChessEval.ML.csproj" />
-    </ItemGroup>
-
-    <ItemGroup>
-        <Compile Include="..\ChessEval.Training\DatasetInspector.cs" Link="Data\DatasetInspector.cs" />
-        <Compile Include="..\ChessEval.Training\DatasetReader.cs" Link="Data\DatasetReader.cs" />
-        <Compile Include="..\ChessEval.Training\DatasetStatistics.cs" Link="Data\DatasetStatistics.cs" />
-        <Compile Include="..\ChessEval.Training\DuplicateBloomFilter.cs" Link="Data\DuplicateBloomFilter.cs" />
-        <Compile Include="..\ChessEval.Training\EvaluationParser.cs" Link="Data\EvaluationParser.cs" />
+        <ProjectReference Include="..\ChessEval.Training.Core\ChessEval.Training.Core.csproj" />
     </ItemGroup>
 </Project>

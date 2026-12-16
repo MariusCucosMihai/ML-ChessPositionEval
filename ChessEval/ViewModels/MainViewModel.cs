@@ -68,6 +68,7 @@ public partial class MainViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ShowNavLabels))]
     [NotifyPropertyChangedFor(nameof(SidebarToggleGlyph))]
     private bool _isSidebarCollapsed;
+    private double _viewportWidth = 1440;
 
     [ObservableProperty] private string _currentFen = InitialFen;
     [ObservableProperty] private string _positionMessage = "Ready to analyze. Load a compatible model to see an evaluation.";
@@ -112,13 +113,31 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] private string _datasetProcessedAvailability = "Not available";
     [ObservableProperty] private double _datasetProgress;
     [ObservableProperty] private bool _isInspectingDataset;
-    [ObservableProperty] private string _trainingStatus = "Training APIs are not present in the current solution.";
-    [ObservableProperty] private string _trainingDatasetPath = "";
-    [ObservableProperty] private string _trainingIterations = "";
-    [ObservableProperty] private string _trainingLearningRate = "";
-    [ObservableProperty] private string _trainingLeaves = "";
-    [ObservableProperty] private string _trainingMinimumLeaf = "";
-    [ObservableProperty] private string _trainingThreads = "";
+    [ObservableProperty] private string _trainingStatus = "Select a processed dataset to configure a training run.";
+    [ObservableProperty] private string _trainingValidationSummary = "Validation metrics appear after training.";
+    [ObservableProperty] private string _trainingRunLog = "No training run yet.";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStartTraining))]
+    [NotifyPropertyChangedFor(nameof(TrainingButtonText))]
+    private bool _isTrainingRunning;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStartTraining))]
+    private string _trainingDatasetPath = "";
+    [ObservableProperty] private string _trainingIterations = "300";
+    [ObservableProperty] private string _trainingLearningRate = "0.05";
+    [ObservableProperty] private string _trainingLeaves = "31";
+    [ObservableProperty] private string _trainingMinimumLeaf = "100";
+    [ObservableProperty] private string _trainingThreads = "4";
+    [ObservableProperty] private string _trainingSampleCount = "";
+    [ObservableProperty] private string _trainingFeatureSchema = "Full V4 · 857 features";
+
+    public IReadOnlyList<string> TrainingFeatureSchemas { get; } =
+    [
+        "Baseline V1 · 782 features",
+        "Material V2 · 799 features",
+        "Pawn structure V3 · 823 features",
+        "Full V4 · 857 features"
+    ];
 
     public string SelectedPageTitle => SelectedPage switch
     {
@@ -134,9 +153,16 @@ public partial class MainViewModel : ViewModelBase
     public bool IsTrainingSelected => SelectedPage == "Training";
     public bool IsDatasetSelected => SelectedPage == "Dataset";
     public bool IsSettingsSelected => SelectedPage == "Settings";
-    public GridLength SidebarColumnWidth => new(IsSidebarCollapsed ? 76 : 224);
-    public bool ShowNavLabels => !IsSidebarCollapsed;
+    public GridLength SidebarColumnWidth => new(IsSidebarCollapsed || _viewportWidth < 1120 ? 76 : 224);
+    public bool ShowNavLabels => !IsSidebarCollapsed && _viewportWidth >= 1120;
+    public bool ShowSidebarToggle => _viewportWidth >= 1120;
     public string SidebarToggleGlyph => IsSidebarCollapsed ? "›" : "‹";
+    public GridLength AnalysisPanelColumnWidth => new(
+        _viewportWidth < 1040 ? 252 : _viewportWidth < 1220 ? 292 : 340);
+    public bool CanStartTraining => !IsTrainingRunning &&
+                                    !string.IsNullOrWhiteSpace(TrainingDatasetPath) &&
+                                    Directory.Exists(TrainingDatasetPath);
+    public string TrainingButtonText => IsTrainingRunning ? "Training…" : "Start training";
     public bool HasLoadedModel => _evaluator is not null;
     public bool CanStartGame => _evaluator is not null && !IsGameMode;
     public bool CanStopGame => IsGameMode;
@@ -161,6 +187,27 @@ public partial class MainViewModel : ViewModelBase
         UpdatePositionDetails();
         RebuildBoard();
         _ = LoadOpeningBookAsync();
+    }
+
+    public void UpdateViewportWidth(double width)
+    {
+        var nextWidth = Math.Max(0, width);
+        if (Math.Abs(_viewportWidth - nextWidth) < 1)
+            return;
+
+        var wasCompact = _viewportWidth < 1120;
+        var wasNarrow = _viewportWidth < 1040;
+        var wasMedium = _viewportWidth < 1220;
+        _viewportWidth = nextWidth;
+        if (wasCompact != (_viewportWidth < 1120))
+        {
+            OnPropertyChanged(nameof(SidebarColumnWidth));
+            OnPropertyChanged(nameof(ShowNavLabels));
+            OnPropertyChanged(nameof(ShowSidebarToggle));
+        }
+
+        if (wasNarrow != (_viewportWidth < 1040) || wasMedium != (_viewportWidth < 1220))
+            OnPropertyChanged(nameof(AnalysisPanelColumnWidth));
     }
 
     [RelayCommand]
@@ -712,8 +759,85 @@ public partial class MainViewModel : ViewModelBase
     private void CancelDatasetInspection() => _datasetCancellation?.Cancel();
 
     [RelayCommand]
-    private void StartTraining() =>
-        TrainingStatus = "Training was not started: model training APIs are not implemented in the current solution.";
+    private async Task StartTrainingAsync()
+    {
+        if (!CanStartTraining)
+        {
+            TrainingStatus = "Choose a processed dataset before starting training.";
+            return;
+        }
+
+        try
+        {
+            var manifest = DatasetPreprocessor.LoadManifest(TrainingDatasetPath);
+            var configuration = new TrainingConfiguration
+            {
+                ExperimentName = "desktop",
+                Seed = manifest.Seed,
+                NumberOfIterations = ParseTrainingInteger(TrainingIterations, "iterations"),
+                LearningRate = ParseTrainingDouble(TrainingLearningRate, "learning rate"),
+                NumberOfLeaves = ParseTrainingInteger(TrainingLeaves, "number of leaves"),
+                MinimumExampleCountPerLeaf = ParseTrainingInteger(TrainingMinimumLeaf, "minimum samples per leaf"),
+                NumberOfThreads = ParseTrainingInteger(TrainingThreads, "thread count"),
+                FeatureSchemaVersion = TrainingFeatureSchema switch
+                {
+                    "Baseline V1 · 782 features" => FeatureSchemaVersion.BaselineV1,
+                    "Material V2 · 799 features" => FeatureSchemaVersion.MaterialV2,
+                    "Pawn structure V3 · 823 features" => FeatureSchemaVersion.PawnStructureV3,
+                    "Full V4 · 857 features" => FeatureSchemaVersion.FullV4,
+                    _ => throw new ArgumentException("Choose a supported feature schema.")
+                }
+            };
+            configuration.Validate();
+            long? sampleCount = string.IsNullOrWhiteSpace(TrainingSampleCount)
+                ? null
+                : long.TryParse(TrainingSampleCount, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedSampleCount)
+                    ? parsedSampleCount
+                    : throw new FormatException("Training sample size must be a positive whole number.");
+            if (sampleCount is <= 0)
+                throw new ArgumentOutOfRangeException(nameof(TrainingSampleCount), "Training sample size must be positive.");
+
+            IsTrainingRunning = true;
+            OnPropertyChanged(nameof(CanStartTraining));
+            TrainingStatus = "Training is running in the background. The held-out test partition is not used.";
+            TrainingRunLog = $"Dataset: {manifest.DatasetFingerprint}{Environment.NewLine}" +
+                             $"Schema: {configuration.FeatureSchemaVersion}{Environment.NewLine}" +
+                             $"Seed: {manifest.Seed}{Environment.NewLine}Training in progress…";
+
+            var result = await Task.Run(() => ModelTrainer.Train(
+                TrainingDatasetPath, configuration, requestedTrainingRecords: sampleCount));
+            var metrics = result.Report.ValidationMetrics;
+            TrainingValidationSummary =
+                $"Validation · MAE {metrics.MeanAbsoluteError:N2} CP · RMSE {metrics.RootMeanSquaredError:N2} CP · " +
+                $"R² {metrics.RSquared:N4} · {metrics.Count:N0} records";
+            TrainingStatus = $"Training complete · {result.Report.TrainingRecords:N0} training records, " +
+                             $"{result.Report.ValidationRecords:N0} validation records.";
+            TrainingRunLog = $"Model: {result.ModelPath}{Environment.NewLine}" +
+                             $"Experiment report: {result.ExperimentReportPath}{Environment.NewLine}" +
+                             $"Training time: {TimeSpan.FromMilliseconds(result.Report.TrainingDurationMilliseconds)}";
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
+        {
+            TrainingStatus = $"Training failed: {exception.Message}";
+            TrainingRunLog = exception.ToString();
+        }
+        finally
+        {
+            IsTrainingRunning = false;
+            OnPropertyChanged(nameof(CanStartTraining));
+        }
+    }
+
+    private static int ParseTrainingInteger(string value, string label) =>
+        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : throw new FormatException($"{label} must be a positive whole number.");
+
+    private static double ParseTrainingDouble(string value, string label) =>
+        double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) &&
+        double.IsFinite(parsed)
+            ? parsed
+            : throw new FormatException($"{label} must be a valid number.");
 
     private void EvaluatePosition()
     {

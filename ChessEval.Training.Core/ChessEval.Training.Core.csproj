@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="..\ChessEval.Training\*.cs"
+                 Exclude="..\ChessEval.Training\Program.cs"
+                 Link="%(Filename)%(Extension)" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\ChessEval.Core\ChessEval.Core.csproj" />
+        <ProjectReference Include="..\ChessEval.ML\ChessEval.ML.csproj" />
+    </ItemGroup>
+</Project>

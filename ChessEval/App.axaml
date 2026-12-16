@@ -2,7 +2,17 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:ChessEval"
              x:Class="ChessEval.App"
-             RequestedThemeVariant="Dark">
+             RequestedThemeVariant="Light">
+
+    <Application.Resources>
+        <SolidColorBrush x:Key="WorkspaceBackgroundBrush" Color="#F3F5F1" />
+        <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#1F2A22" />
+        <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="PrimaryTextBrush" Color="#27342B" />
+        <SolidColorBrush x:Key="SecondaryTextBrush" Color="#657368" />
+        <SolidColorBrush x:Key="AccentBrush" Color="#81B64C" />
+        <SolidColorBrush x:Key="PanelBorderBrush" Color="#E1E6DE" />
+    </Application.Resources>
 
     <Application.DataTemplates>
         <local:ViewLocator />
@@ -10,32 +20,59 @@
 
     <Application.Styles>
         <Fluent2Theme />
+        <Style Selector="Window">
+            <Setter Property="Background" Value="{StaticResource WorkspaceBackgroundBrush}" />
+        </Style>
         <Style Selector="TextBlock">
             <Setter Property="FontFamily" Value="Inter" />
-            <Setter Property="Foreground" Value="#F1F3F5" />
+            <Setter Property="Foreground" Value="{StaticResource PrimaryTextBrush}" />
+        </Style>
+        <Style Selector="Border.sidebar TextBlock">
+            <Setter Property="Foreground" Value="#F1F4F0" />
+        </Style>
+        <Style Selector="Border.sidebar Border.panel TextBlock">
+            <Setter Property="Foreground" Value="#27342B" />
         </Style>
         <Style Selector="Button.nav-item">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="#A7ADB5" />
+            <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="Padding" Value="14,11" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="13,11" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="BorderThickness" Value="0" />
         </Style>
         <Style Selector="Button.nav-item:pointerover">
-            <Setter Property="Background" Value="#2D3238" />
-            <Setter Property="Foreground" Value="#F1F3F5" />
+            <Setter Property="Background" Value="#2E3C31" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
         </Style>
         <Style Selector="Button.nav-item.active">
-            <Setter Property="Background" Value="#33432E" />
-            <Setter Property="Foreground" Value="#A8D47C" />
+            <Setter Property="Background" Value="#334A37" />
+            <Setter Property="Foreground" Value="#B8D79A" />
+        </Style>
+        <Style Selector="Button.nav-item:focus-visible">
+            <Setter Property="BorderBrush" Value="#A8CC83" />
+            <Setter Property="BorderThickness" Value="1" />
         </Style>
         <Style Selector="Button.control-button">
-            <Setter Property="Background" Value="#30353B" />
-            <Setter Property="Foreground" Value="#F1F3F5" />
-            <Setter Property="BorderBrush" Value="#3A4047" />
+            <Setter Property="Background" Value="{StaticResource PanelBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource PrimaryTextBrush}" />
+            <Setter Property="BorderBrush" Value="#DCE3D9" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="12,9" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.control-button:pointerover">
+            <Setter Property="Background" Value="#F4F7F1" />
+            <Setter Property="BorderBrush" Value="#C9D5C4" />
+        </Style>
+        <Style Selector="Button.control-button:pressed">
+            <Setter Property="Background" Value="#E8EFE3" />
+        </Style>
+        <Style Selector="Button.control-button:disabled">
+            <Setter Property="Foreground" Value="#9AA49A" />
+            <Setter Property="Background" Value="#F3F5F1" />
+            <Setter Property="BorderBrush" Value="#E5E9E2" />
         </Style>
         <Style Selector="Button.chess-square">
             <Setter Property="Background" Value="Transparent" />
@@ -50,24 +87,58 @@
             <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="Button.accent-button">
-            <Setter Property="Background" Value="#81B64C" />
-            <Setter Property="Foreground" Value="#121710" />
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="#172015" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="15,10" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
+        <Style Selector="Button.accent-button:pointerover">
+            <Setter Property="Background" Value="#74A640" />
+        </Style>
+        <Style Selector="Button.accent-button:pressed">
+            <Setter Property="Background" Value="#648F37" />
+        </Style>
+        <Style Selector="Button.accent-button:disabled">
+            <Setter Property="Background" Value="#DDE8D2" />
+            <Setter Property="Foreground" Value="#75836A" />
+        </Style>
         <Style Selector="Border.panel">
-            <Setter Property="Background" Value="#262A2F" />
-            <Setter Property="BorderBrush" Value="#343940" />
+            <Setter Property="Background" Value="{StaticResource PanelBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource PanelBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="13" />
+        </Style>
+        <Style Selector="Border.sidebar-status">
+            <Setter Property="Background" Value="#26342A" />
+            <Setter Property="BorderBrush" Value="#3A4B3C" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
         </Style>
         <Style Selector="TextBox">
-            <Setter Property="Background" Value="#1C1F23" />
-            <Setter Property="Foreground" Value="#F1F3F5" />
-            <Setter Property="BorderBrush" Value="#3A4047" />
+            <Setter Property="Background" Value="{StaticResource PanelBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource PrimaryTextBrush}" />
+            <Setter Property="BorderBrush" Value="#D8E0D5" />
             <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="10,8" />
+        </Style>
+        <Style Selector="TextBox:pointerover">
+            <Setter Property="BorderBrush" Value="#AFC2A8" />
+        </Style>
+        <Style Selector="TextBox:focus">
+            <Setter Property="BorderBrush" Value="#81B64C" />
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="Background" Value="{StaticResource PanelBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource PrimaryTextBrush}" />
+            <Setter Property="BorderBrush" Value="#D8E0D5" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="9,6" />
+        </Style>
+        <Style Selector="ProgressBar">
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Background" Value="#E4E9E0" />
         </Style>
     </Application.Styles>
 </Application>

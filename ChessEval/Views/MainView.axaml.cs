@@ -17,12 +17,20 @@ public partial class MainView : UserControl
     public MainView()
     {
         InitializeComponent();
+        SizeChanged += (_, _) => UpdateViewport();
+        DataContextChanged += (_, _) => UpdateViewport();
         BoardInputSurface.AddHandler(InputElement.PointerPressedEvent, OnBoardPointerPressed,
             RoutingStrategies.Bubble, handledEventsToo: true);
         BoardInputSurface.AddHandler(InputElement.PointerMovedEvent, OnBoardPointerMoved,
             RoutingStrategies.Bubble, handledEventsToo: true);
         BoardInputSurface.AddHandler(InputElement.PointerReleasedEvent, OnBoardPointerReleased,
             RoutingStrategies.Bubble, handledEventsToo: true);
+    }
+
+    private void UpdateViewport()
+    {
+        if (DataContext is MainViewModel viewModel)
+            viewModel.UpdateViewportWidth(Bounds.Width);
     }
 
     private void OnBoardPointerPressed(object? sender, PointerPressedEventArgs e)

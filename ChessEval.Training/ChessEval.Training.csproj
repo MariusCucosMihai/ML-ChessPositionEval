@@ -8,8 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="DatasetStatistics.cs;ModelPredictor.cs;ModelArtifactManager.cs;DatasetPreprocessor.cs;GitHubReleaseModelLoader.cs;ModelTrainer.cs;DatasetReader.cs;DatasetPartitioner.cs;TrainingConfiguration.cs;DatasetInspector.cs;DuplicateBloomFilter.cs;EvaluationParser.cs" />
     <ProjectReference Include="..\ChessEval.Core\ChessEval.Core.csproj" />
     <ProjectReference Include="..\ChessEval.ML\ChessEval.ML.csproj" />
+    <ProjectReference Include="..\ChessEval.Training.Core\ChessEval.Training.Core.csproj" />
   </ItemGroup>
 
 </Project>
